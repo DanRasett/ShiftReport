@@ -24,7 +24,6 @@ export const saveReport = async (report: SavedReport): Promise<void> => {
       fact_total: report.factTotal, fact_cash: report.factCash, fact_cashless: report.factCashless,
       two_percent: report.twoPercent, difference: report.difference, expenses: report.expenses || [],
       goods_taken: report.goodsTaken || [], cash_taken_items: report.cashTakenItems || [],
-      custom_values: report.customValues || {},
       cleaner_amount: report.cleanerAmount || 0, fine: report.fine || null,
     }, 'id');
   } catch (e: any) {
