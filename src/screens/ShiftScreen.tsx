@@ -355,7 +355,14 @@ export default function ShiftScreen() {
             </View>
           )}
           <View style={[styles.resultCard, { backgroundColor: diffBg, borderColor: diffColor }]}><View style={styles.resultRow}><Text style={styles.resultLabel}>{pctLabel} от Факта</Text><Text style={styles.resultValue}>{formatNum(calc.twoPercent)} ₽</Text></View><View style={[styles.divider, { backgroundColor: diffColor }]} /><View style={styles.resultRow}><Text style={styles.resultLabel}>{diffLabel.split(':')[0]}</Text><Text style={[styles.resultValue, { color: diffColor }]}>{diffLabel.split(': ')[1] || diffLabel}</Text></View></View>
-          <TouchableOpacity style={[styles.shareBtn, sending && { opacity: 0.6 }]} onPress={handleShare} disabled={sending}><Text style={styles.shareBtnText}>{sending ? 'Отправка...' : 'Отправить отчёт'}</Text></TouchableOpacity>
+          <TouchableOpacity
+            style={({ pressed }) => [styles.shareBtn, pressed && styles.shareBtnPressed, sending && styles.shareBtnSending]}
+            onPress={handleShare}
+            disabled={sending}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.shareBtnText}>{sending ? 'Отправка...' : 'Отправить отчёт'}</Text>
+          </TouchableOpacity>
         </>
       )}
       </Animated.View>
@@ -410,6 +417,8 @@ const styles = StyleSheet.create({
   customCount: { color: COLORS.green, fontSize: 11, fontWeight: '800', marginBottom: 14 },
   customFieldSpacing: { marginTop: 14 },
   shareBtn: { backgroundColor: COLORS.green, borderRadius: 0, padding: 17, alignItems: 'center' },
+  shareBtnPressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
+  shareBtnSending: { opacity: 0.6 },
   shareBtnText: { color: COLORS.bg, fontSize: 15, fontWeight: '800', letterSpacing: 0.3 },
   finesList: { marginTop: 16, backgroundColor: COLORS.redBg, borderRadius: 0, padding: 12, borderWidth: 1, borderColor: COLORS.red },
   finesTitle: { color: COLORS.red, fontSize: 13, fontWeight: '700', marginBottom: 8 },
