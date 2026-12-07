@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { calculateShift } from '../utils/calculations'
 import { getHistory, getWorkersWithSettings, getLatestInventoryCheck, saveInventoryCheck, saveReport } from '../utils/storage'
-import { getCustomShiftFields, getCustomShiftItems, saveCustomShiftItems, type CustomShiftField, type CustomShiftTool } from '../utils/settings'
+import { getCustomShiftFields, getCustomShiftItems, getCustomShiftTotal, saveCustomShiftItems, type CustomShiftField, type CustomShiftTool } from '../utils/settings'
 import type { SavedReport } from '../types'
 import { getGoodsData, getGoodsWithPrices } from '../utils/smartshell'
 import { useAuth } from '../utils/AuthContext'
@@ -250,6 +250,8 @@ function InnerPage({
   const [categoryName, setCategoryName] = useState('')
   const [selectedTools, setSelectedTools] = useState<CategoryTool[]>(['input'])
   const [inputLabels, setInputLabels] = useState([''])
+  const [inputTypes, setInputTypes] = useState<Array<'text' | 'number'>>(['text'])
+  const [inputTotals, setInputTotals] = useState<boolean[]>([false])
   const [employeeMultiple, setEmployeeMultiple] = useState(false)
   const [customValues, setCustomValues] = useState<Record<string, string>>({})
   const [customQuantities, setCustomQuantities] = useState<Record<string, string>>({})
@@ -291,6 +293,14 @@ function InnerPage({
   })
   const historyPageCount = Math.max(1, Math.ceil(filteredHistoryReports.length / historyPageSize))
   const visibleHistoryReports = filteredHistoryReports.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize)
+  const inventoryRows = goods.length ? goods : [
+    { name: 'Adrenaline', quantity: 20 }, { name: 'Burn', quantity: 39 }, { name: 'Coca Cola', quantity: 26 }, { name: 'Flash', quantity: 166 },
+  ]
+  const inventoryDifferences = inventoryRows.map((good) => {
+    const system = Number(good.quantity) || 0
+    const fact = Number(inventoryFacts[String(good.id || good.name)] ?? system) || 0
+    return { name: good.name, difference: fact - system }
+  }).filter((item) => item.difference !== 0)
   const reportMetrics = useMemo(() => {
     const revenue = reports.reduce((sum, report) => sum + report.factTotal, 0)
     const difference = reports.reduce((sum, report) => sum + report.difference, 0)
@@ -305,6 +315,21 @@ function InnerPage({
     }
   }, [reports])
   const updateShift = (key: keyof typeof shiftForm, value: string) => setShiftForm((current) => ({ ...current, [key]: value }))
+  const liveCustomValues = { ...customValues }
+  categories.forEach((category) => {
+    const fields = category.fields?.length
+      ? category.fields
+      : getCustomShiftFields({ id: String(category.id), label: category.title, tools: category.tools })
+    const repeatedEmployee = fields.some((field) => field.type === 'employee' && field.multiple)
+    if (repeatedEmployee) {
+      const groups = goodsTakenGroups[String(category.id)] || []
+      fields.filter((field) => field.type === 'input').forEach((field) => {
+        liveCustomValues[field.id] = groups.map((group) => group.values[field.id]).filter(Boolean).join('\n')
+      })
+    }
+  })
+  const configuredCustomTotal = getCustomShiftTotal(categories.map((category) => ({ id: String(category.id), label: category.title, tools: category.tools, fields: category.fields })), liveCustomValues)
+  const previewCalculation = calculateShift({ dashCash: shiftForm.dashCash, dashCashless: shiftForm.dashCashless, factCash: shiftForm.factCash, factCashless: shiftForm.factCashless, transfers: shiftForm.transfers, expenses: [] }, 0, 0, configuredCustomTotal)
   const headings: Record<string, [string, string, string]> = {
     'Сдать смену': ['', 'Формирование отчёта', ''],
     Отчёты: ['', 'Аналитика отчётов', 'Сводные показатели бизнеса за выбранный период.'],
@@ -376,12 +401,15 @@ function InnerPage({
     const fields = category.fields?.length ? category.fields : getCustomShiftFields({ id: String(category.id), label: category.title, tools: category.tools })
     const tools = Array.from(new Set(fields.map((field) => field.type))) as CategoryTool[]
     const labels = fields.filter((field) => field.type === 'input').map((field) => field.label)
+    const inputFields = fields.filter((field) => field.type === 'input')
     const employeeField = fields.find((field) => field.type === 'employee')
     setEditingCategoryId(category.id)
     setCategoryEditorOpen(true)
     setCategoryName(category.title)
     setSelectedTools(tools.length ? tools : ['input'])
     setInputLabels(labels.length ? labels : [''])
+    setInputTypes(inputFields.length ? inputFields.map((field) => field.valueType || 'text') : ['text'])
+    setInputTotals(inputFields.length ? inputFields.map((field) => Boolean(field.includeInTotal)) : [false])
     setEmployeeMultiple(Boolean(employeeField?.multiple))
     onNotice(`Категория «${category.title}» открыта для настройки`)
   }
@@ -391,6 +419,8 @@ function InnerPage({
     setCategoryName('')
     setSelectedTools(['input'])
     setInputLabels([''])
+    setInputTypes(['text'])
+    setInputTotals([false])
     setEmployeeMultiple(false)
   }
 
@@ -439,7 +469,7 @@ function InnerPage({
     }
     if (selectedTools.includes('input')) {
       inputLabels.filter((label) => label.trim()).forEach((label, index) => {
-        fields.push({ id: `${Date.now()}-input-${index}`, type: 'input', label: label.trim() })
+        fields.push({ id: `${Date.now()}-input-${index}`, type: 'input', label: label.trim(), valueType: inputTypes[index] || 'text', includeInTotal: inputTypes[index] === 'number' && Boolean(inputTotals[index]) })
       })
     }
 
@@ -463,7 +493,6 @@ function InnerPage({
       transfers: shiftForm.transfers,
       expenses: [],
     }
-    const calculation = calculateShift(form, 0, 0)
     const configuredGoods = categories.flatMap((category) => {
       const fields = category.fields?.length
         ? category.fields
@@ -499,6 +528,7 @@ function InnerPage({
         savedCustomValues[field.id] = groups.map((group) => group.values[field.id]).filter(Boolean).join('\n')
       })
     })
+    const calculation = calculateShift(form, 0, 0, getCustomShiftTotal(categories.map((category) => ({ id: String(category.id), label: category.title, tools: category.tools, fields: category.fields })), savedCustomValues))
     const report: SavedReport = {
       id: String(Date.now()),
       date: new Date().toISOString(),
@@ -788,12 +818,17 @@ function InnerPage({
           <aside className="panel summary-panel">
             <p className="eyebrow">ИТОГ СМЕНЫ</p>
             <h2>Предварительный расчёт</h2>
+            {(() => {
+              const differenceLabel = previewCalculation.difference > 0 ? 'Пересдача' : previewCalculation.difference < 0 ? 'Недостача' : 'Ровно'
+              return (
             <div className="summary-lines">
               <div><span>Выручка</span><strong>{(Number(shiftForm.factCash) + Number(shiftForm.factCashless) + Number(shiftForm.transfers)).toLocaleString('ru-RU')} ₽</strong></div>
-              <div><span>2% от факта</span><strong>{calculateShift({ dashCash: shiftForm.dashCash, dashCashless: shiftForm.dashCashless, factCash: shiftForm.factCash, factCashless: shiftForm.factCashless, transfers: shiftForm.transfers, expenses: [] }, 0, 0).twoPercent.toLocaleString('ru-RU')} ₽</strong></div>
-              <div className="danger"><span>Недосдача</span><strong>{calculateShift({ dashCash: shiftForm.dashCash, dashCashless: shiftForm.dashCashless, factCash: shiftForm.factCash, factCashless: shiftForm.factCashless, transfers: shiftForm.transfers, expenses: [] }, 0, 0).difference.toLocaleString('ru-RU')} ₽</strong></div>
+              <div><span>2% от факта</span><strong>{previewCalculation.twoPercent.toLocaleString('ru-RU')} ₽</strong></div>
+              <div className={previewCalculation.difference < 0 ? 'danger' : 'positive'}><span>{differenceLabel}</span><strong>{previewCalculation.difference > 0 ? '+' : ''}{previewCalculation.difference.toLocaleString('ru-RU')} ₽</strong></div>
             </div>
-            <div className="summary-total"><span>К сдаче</span><strong>{calculateShift({ dashCash: shiftForm.dashCash, dashCashless: shiftForm.dashCashless, factCash: shiftForm.factCash, factCashless: shiftForm.factCashless, transfers: shiftForm.transfers, expenses: [] }, 0, 0).difference.toLocaleString('ru-RU')} ₽</strong></div>
+              )
+            })()}
+            <div className={`summary-total ${previewCalculation.difference < 0 ? 'is-danger' : 'is-positive'}`}><span>К сдаче</span><strong>{`${previewCalculation.difference > 0 ? '+' : ''}${previewCalculation.difference.toLocaleString('ru-RU')} ₽`}</strong></div>
             <button className="wide-action" onClick={submitShift}>Отправить отчёт</button>
             <p className="helper">После отправки отчёт появится в истории смен.</p>
           </aside>
@@ -939,19 +974,20 @@ function InnerPage({
       {active === 'Товары' && (
         <article className="panel data-panel">
           <div className="table-tools">
-            <div className="search-box">⌕ <input aria-label="Поиск товара" placeholder="Найти товар" /></div>
             <button className="wide-action compact" onClick={() => onNotice('Остатки обновлены')}>Обновить остатки</button>
           </div>
           <div className="inventory-head"><span>ТОВАР</span><span>В СИСТЕМЕ</span><span>ФАКТ</span><span>РАСХОЖДЕНИЕ</span></div>
-          {(goods.length ? goods : [
-            { name: 'Adrenaline', quantity: 20 }, { name: 'Burn', quantity: 39 }, { name: 'Coca Cola', quantity: 26 }, { name: 'Flash', quantity: 166 },
-          ]).map((good) => {
+          {inventoryRows.map((good) => {
             const system = Number(good.quantity) || 0
             const fact = Number(inventoryFacts[String(good.id || good.name)] ?? system) || 0
             const difference = fact - system
             return <div className="inventory-row" key={good.id || good.name}><strong>{good.name}</strong><span>{system} шт</span><input aria-label={`Фактический остаток ${good.name}`} value={inventoryFacts[String(good.id || good.name)] ?? String(system)} onChange={(event) => onInventoryFactChange(String(good.id || good.name), event.target.value)} /><span className={difference < 0 ? 'negative' : 'positive'}>{difference === 0 ? 'Точно' : `${difference} шт`}</span></div>
           })}
-          <div className="inventory-footer"><span>Проверено {goods.length} товаров</span><strong className="positive">Фактические остатки</strong><button onClick={() => { onInventorySave().then(() => onNotice('Инвентаризация сохранена')) }}>Сохранить проверку</button></div>
+          <div className="inventory-differences">
+            <div className="inventory-differences-head"><strong>Расхождения</strong></div>
+            {inventoryDifferences.length > 0 && <div className="inventory-differences-list">{inventoryDifferences.map((item) => <span key={item.name} className={item.difference > 0 ? 'positive' : 'negative'}>{item.name} {item.difference > 0 ? '+' : ''}{item.difference}</span>)}</div>}
+          </div>
+          <div className="inventory-footer"><button onClick={() => { onInventorySave().then(() => onNotice('Инвентаризация сохранена')) }}>Сохранить проверку</button></div>
         </article>
       )}
 
@@ -1108,10 +1144,15 @@ function InnerPage({
                       onChange={(event) => setInputLabels((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))}
                       placeholder={`Название поля ${index + 1}`}
                     />
-                    {inputLabels.length > 1 && <button type="button" aria-label={`Удалить поле ${index + 1}`} onClick={() => setInputLabels((current) => current.filter((_, itemIndex) => itemIndex !== index))}>×</button>}
+                    <select value={inputTypes[index] || 'text'} onChange={(event) => setInputTypes((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value as 'text' | 'number' : item))} aria-label={`Тип поля ${index + 1}`}>
+                      <option value="text">Текстовое</option>
+                      <option value="number">Числовое</option>
+                    </select>
+                    {(inputTypes[index] || 'text') === 'number' && <label><input type="checkbox" checked={Boolean(inputTotals[index])} onChange={(event) => setInputTotals((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.checked : item))} /> В итог</label>}
+                    {inputLabels.length > 1 && <button type="button" aria-label={`Удалить поле ${index + 1}`} onClick={() => { setInputLabels((current) => current.filter((_, itemIndex) => itemIndex !== index)); setInputTypes((current) => current.filter((_, itemIndex) => itemIndex !== index)); setInputTotals((current) => current.filter((_, itemIndex) => itemIndex !== index)) }}>×</button>}
                   </div>
                 ))}
-                <button type="button" className="add-field-action" onClick={() => setInputLabels((current) => [...current, ''])}>+ Добавить поле</button>
+                <button type="button" className="add-field-action" onClick={() => { setInputLabels((current) => [...current, '']); setInputTypes((current) => [...current, 'text']); setInputTotals((current) => [...current, false]) }}>+ Добавить поле</button>
               </div>
             )}
 
@@ -1179,7 +1220,7 @@ export default function DesignApp() {
       if (items) setInventoryFacts(Object.fromEntries(items.map((item) => [String(item.id || item.name), item.factQuantity])))
     })
     getCustomShiftItems().then((items) => {
-      if (items.length) setCategories(items.map((item) => ({ id: Number(item.id) || Date.now(), title: item.label, tools: (item.tools || ['input']) as CategoryTool[], fields: item.fields, hiddenByDefault: item.hiddenByDefault })))
+      setCategories(items.map((item) => ({ id: Number(item.id) || Date.now(), title: item.label, tools: (item.tools || ['input']) as CategoryTool[], fields: item.fields, hiddenByDefault: item.hiddenByDefault })))
     })
   }, [isLoggedIn])
 

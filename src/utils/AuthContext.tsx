@@ -3,7 +3,8 @@ import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   Modal, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
 } from 'react-native';
-import { loginToSmartShell, logoutFromSmartShell, getDetailedWorkers, getUserRole, getGoodsLogs, getCurrentWorker } from './smartshell';
+import { loginToSmartShell, logoutFromSmartShell, getDetailedWorkers, getUserRole, getGoodsLogs, getCurrentWorker, getCurrentClubId } from './smartshell';
+import { setSettingsClubId } from './settings';
 import { getCredentials, saveCredentials, removeCredentials, syncWorkersToSupabase, getHistory } from './storage';
 import { COLORS } from '../theme';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
@@ -14,10 +15,11 @@ interface AuthContextType {
   logout: () => Promise<void>;
   userRoles: string[];
   currentUserName: string;
+  clubId: string | null;
 }
 
 const AuthContext = createContext<AuthContextType>({
-  isLoggedIn: false, showLoginModal: () => {}, logout: async () => {}, userRoles: [], currentUserName: '',
+  isLoggedIn: false, showLoginModal: () => {}, logout: async () => {}, userRoles: [], currentUserName: '', clubId: null,
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -39,6 +41,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loginError, setLoginError] = useState('');
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const [currentUserName, setCurrentUserName] = useState('');
+  const [clubId, setClubId] = useState<string | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [loginStats, setLoginStats] = useState<{
     totalShifts: number;
@@ -56,6 +59,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const success = await loginToSmartShell(creds);
       setIsLoggedIn(success);
       if (success) {
+        const activeClubId = getCurrentClubId(); setClubId(activeClubId); setSettingsClubId(activeClubId);
         syncWorkersFromShell();
         const roles = await getUserRole();
         setUserRoles(roles);
@@ -128,6 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const success = await loginToSmartShell({ login: normalizedLogin, password: tempPassword });
 
     if (success) {
+      const activeClubId = getCurrentClubId(); setClubId(activeClubId); setSettingsClubId(activeClubId);
       await saveCredentials(normalizedLogin, tempPassword);
       const roles = await getUserRole();
       setUserRoles(roles);
@@ -152,11 +157,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try { await logoutFromSmartShell(); await removeCredentials(); } catch (e) {}
-    setIsLoggedIn(false); setUserRoles([]); setCurrentUserName(''); setShowLogin(true);
+    setIsLoggedIn(false); setUserRoles([]); setCurrentUserName(''); setClubId(null); setSettingsClubId(null); setShowLogin(true);
   };
 
   return (
-    <AuthContext.Provider value={{ isLoggedIn, showLoginModal, logout, userRoles, currentUserName }}>
+    <AuthContext.Provider value={{ isLoggedIn, showLoginModal, logout, userRoles, currentUserName, clubId }}>
       {children}
 
       {/* Модальное окно входа */}

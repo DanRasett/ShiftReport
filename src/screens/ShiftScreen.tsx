@@ -16,7 +16,7 @@ import {
 import { useAuth } from '../utils/AuthContext';
 import { useIsFocused } from '@react-navigation/native';
 import PickerModal from '../components/PickerModal';
-import { CustomShiftItem, getCustomShiftItems, getSettings, ShiftSettings } from '../utils/settings';
+import { CustomShiftItem, getCustomShiftFields, getCustomShiftItems, getCustomShiftTotal, getSettings, ShiftSettings } from '../utils/settings';
 import { COLORS } from '../theme';
 import Animated from 'react-native-reanimated';
 import { screenEntrance, useScreenMotion, useScreenMotionKey } from '../utils/screenMotion';
@@ -66,7 +66,7 @@ const buildReportText = (
   const normalizedGoods = goodsTaken.filter(g => g.workerName.trim() && g.goodsName.trim()).map(g => ({ workerName: g.workerName, name: g.goodsName, quantity: parseInt(g.quantity) || 0, price: parseInt(g.price) || 0 }));
   const goodsText = formatGoodsTakenText(normalizedGoods);
   const cashText = cashTaken.filter(c => c.workerName.trim() && c.amount.trim()).map(c => `${c.workerName}: ${formatNum(parseInt(c.amount) || 0)} ₽`).join('\n');
-  const diffText = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недосдача: ${formatNum(calc.difference)} ₽` : `0 ₽ (сходится)`;
+  const diffText = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недостача: ${formatNum(calc.difference)} ₽` : 'Ровно';
   const percentLabel = calc.dashTotal > 10000 ? '3%' : '2%';
   const customText = customItems
     .map(item => {
@@ -118,7 +118,8 @@ export default function ShiftScreen() {
   const userRoles = useRef<string[]>([]);
 
   const cashTakenTotal = cashTaken.reduce((sum, c) => sum + (parseInt(c.amount) || 0), 0);
-  const calc = calculateShift(form, parseInt(cleanerAmount) || 0, cashTakenTotal);
+  const customTotal = getCustomShiftTotal(customItems, customValues);
+  const calc = calculateShift(form, parseInt(cleanerAmount) || 0, cashTakenTotal, customTotal);
   const isManager = () => userRoles.current.some(r => r.toLowerCase().includes('manager') || r.toLowerCase().includes('owner') || r.toLowerCase().includes('admin'));
   const showAllBlocks = !isManager() || isActiveOperator;
 
@@ -253,7 +254,7 @@ export default function ShiftScreen() {
     setTimeout(() => { setAutoRefresh(true); fetchAllData(); }, 2000);
   };
 
-  const diffLabel = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недосдача: ${formatNum(calc.difference)} ₽` : `0 ₽ (сходится)`;
+  const diffLabel = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недостача: ${formatNum(calc.difference)} ₽` : 'Ровно';
   const diffColor = calc.difference >= 0 ? COLORS.green : COLORS.red;
   const diffBg = calc.difference >= 0 ? COLORS.greenBg : COLORS.redBg;
   const pctLabel = calc.dashTotal > 10000 ? '3%' : '2%';
@@ -307,7 +308,7 @@ export default function ShiftScreen() {
                     <Text style={styles.label}>{item.label}</Text>
                     {tools.includes('employee') && <TouchableOpacity style={styles.pickerBtn} onPress={() => { setCurrentPickerTarget('customWorker'); setCurrentCustomPickerId(item.id); setShowWorkerPicker(true); }}><Text style={[styles.pickerBtnText, !customValues[`${item.id}:employee`] && { color: COLORS.textDim }]}>{customValues[`${item.id}:employee`] || 'Выберите сотрудника'}</Text><Text style={styles.pickerArrow}>▼</Text></TouchableOpacity>}
                     {tools.includes('product') && <TouchableOpacity style={[styles.pickerBtn, { marginTop: 8 }]} onPress={() => { setCurrentPickerTarget('customProduct'); setCurrentCustomPickerId(item.id); setShowGoodsPicker(true); }}><Text style={[styles.pickerBtnText, !customValues[`${item.id}:product`] && { color: COLORS.textDim }]}>{customValues[`${item.id}:product`] || 'Выберите товар'}</Text><Text style={styles.pickerArrow}>▼</Text></TouchableOpacity>}
-                    {tools.includes('input') && <TextInput style={[styles.input, (tools.includes('employee') || tools.includes('product')) && { marginTop: 8 }]} placeholder="Введите значение" placeholderTextColor={COLORS.textDim} value={customValues[item.id] || ''} onChangeText={value => setCustomValues(current => ({ ...current, [item.id]: value }))} />}
+                    {getCustomShiftFields(item).filter(field => field.type === 'input').map((field) => <TextInput key={field.id} style={[styles.input, (tools.includes('employee') || tools.includes('product')) && { marginTop: 8 }]} keyboardType={field.valueType === 'number' ? 'numeric' : 'default'} placeholder={field.label} placeholderTextColor={COLORS.textDim} value={customValues[field.id] || ''} onChangeText={value => setCustomValues(current => ({ ...current, [field.id]: value }))} />)}
                   </View>
                 );
               })}

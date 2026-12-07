@@ -877,6 +877,11 @@ main {
   color: var(--red);
 }
 
+.summary-lines .positive,
+.summary-lines .positive strong {
+  color: var(--lime);
+}
+
 .summary-total {
   display: flex;
   align-items: flex-end;
@@ -895,6 +900,16 @@ main {
 .summary-total strong {
   color: var(--red);
   font-size: 23px;
+}
+
+.summary-total.is-positive {
+  border-top-color: var(--lime);
+  background: #15200d;
+}
+
+.summary-total.is-positive span,
+.summary-total.is-positive strong {
+  color: var(--lime);
 }
 
 .wide-action,
@@ -1341,10 +1356,54 @@ button.table-row:hover {
 .inventory-footer {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 28px;
   padding: 18px 22px;
   color: #676d67;
   font-size: 9px;
+}
+
+.inventory-differences {
+  border-top: 1px solid var(--line);
+  padding: 0;
+}
+
+.inventory-differences-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  color: #555b55;
+  padding: 13px 22px;
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.inventory-differences-head strong {
+  color: inherit;
+}
+
+.inventory-differences-list {
+  display: grid;
+  gap: 0;
+}
+
+.inventory-differences-list span {
+  display: flex;
+  align-items: center;
+  min-height: 62px;
+  box-sizing: border-box;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inventory-differences-list span:last-child {
+  border-bottom: 0;
 }
 
 .inventory-footer strong {

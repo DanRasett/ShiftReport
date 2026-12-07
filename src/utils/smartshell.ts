@@ -55,6 +55,12 @@ export const isShellLoggedIn = (): boolean => {
   return isLoggedIn && shellInstance !== null;
 };
 
+export const getCurrentClubId = (): string | null => {
+  if (!shellInstance || !isLoggedIn) return null;
+  const activeClub = shellInstance._active_club || shellInstance._clubs?.[0]?.id;
+  return activeClub ? String(activeClub) : null;
+};
+
 export const getShiftData = async (): Promise<ShiftData | null> => {
   if (!shellInstance || !isLoggedIn) {
     throw new Error('Не выполнен вход в SmartShell');
