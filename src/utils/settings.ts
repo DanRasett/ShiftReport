@@ -29,6 +29,7 @@ export interface CustomShiftItem {
   label: string;
   tools?: CustomShiftTool[];
   fields?: CustomShiftField[];
+  hiddenByDefault?: boolean;
 }
 
 const CUSTOM_SHIFT_ITEMS_KEY = '@custom_shift_items';

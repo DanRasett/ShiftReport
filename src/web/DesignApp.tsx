@@ -161,6 +161,7 @@ type ShiftCategory = {
   title: string
   tools: CategoryTool[]
   fields?: CustomShiftField[]
+  hiddenByDefault?: boolean
 }
 
 type ProductOption = {
@@ -223,6 +224,8 @@ function InnerPage({
   onInventoryFactChange,
   onInventorySave,
   onShiftSaved,
+  onReorderCategories,
+  onToggleCategoryHidden,
   workersLoadError,
   currentUserName,
 }: {
@@ -239,6 +242,8 @@ function InnerPage({
   onInventoryFactChange: (id: string, value: string) => void
   onInventorySave: () => Promise<void>
   onShiftSaved: (report: SavedReport) => void
+  onReorderCategories: (categories: ShiftCategory[]) => void
+  onToggleCategoryHidden: (categoryId: number, hidden: boolean) => void
   workersLoadError: string
   currentUserName: string
 }) {
@@ -253,6 +258,7 @@ function InnerPage({
   const [expandedCategories, setExpandedCategories] = useState<Set<number>>(new Set())
   const [openProductDropdown, setOpenProductDropdown] = useState<string | null>(null)
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
+  const [categoryEditorOpen, setCategoryEditorOpen] = useState(false)
   const [selectedReport, setSelectedReport] = useState<SavedReport | null>(null)
   const [historyFilter, setHistoryFilter] = useState<'all' | 'differences'>('all')
   const [historySearch, setHistorySearch] = useState('')
@@ -338,7 +344,7 @@ function InnerPage({
 
   useEffect(() => {
     if (window.matchMedia('(min-width: 761px)').matches) {
-      setExpandedCategories(new Set(categories.map((category) => category.id)))
+      setExpandedCategories(new Set(categories.filter((category) => !category.hiddenByDefault).map((category) => category.id)))
     }
   }, [categories])
 
@@ -372,6 +378,7 @@ function InnerPage({
     const labels = fields.filter((field) => field.type === 'input').map((field) => field.label)
     const employeeField = fields.find((field) => field.type === 'employee')
     setEditingCategoryId(category.id)
+    setCategoryEditorOpen(true)
     setCategoryName(category.title)
     setSelectedTools(tools.length ? tools : ['input'])
     setInputLabels(labels.length ? labels : [''])
@@ -385,6 +392,25 @@ function InnerPage({
     setSelectedTools(['input'])
     setInputLabels([''])
     setEmployeeMultiple(false)
+  }
+
+  function openNewCategoryEditor() {
+    resetCategoryBuilder()
+    setCategoryEditorOpen(true)
+  }
+
+  function closeCategoryEditor() {
+    resetCategoryBuilder()
+    setCategoryEditorOpen(false)
+  }
+
+  function moveCategory(categoryId: number, direction: -1 | 1) {
+    const index = categories.findIndex((category) => category.id === categoryId)
+    const target = index + direction
+    if (index < 0 || target < 0 || target >= categories.length) return
+    const next = [...categories]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    onReorderCategories(next)
   }
 
   function createCategory() {
@@ -420,6 +446,7 @@ function InnerPage({
     const wasEditing = editingCategoryId !== null
     onAddCategory(title, selectedTools, fields, editingCategoryId ?? undefined)
     resetCategoryBuilder()
+    setCategoryEditorOpen(false)
     onNotice(`Категория «${title}» ${wasEditing ? 'обновлена' : 'добавлена'}`)
   }
 
@@ -511,7 +538,7 @@ function InnerPage({
           <div className="form-stack">
             <article className="panel form-section">
               <div className="section-content">
-                <div className="section-title"><h2>Основные данные</h2><span>ОБЯЗАТЕЛЬНО</span></div>
+                <div className="section-title"><h2>Основные данные</h2></div>
                 <div className="fields two-columns">
                   <label className="field">
                     <span>Сотрудник</span>
@@ -570,7 +597,6 @@ function InnerPage({
                       })} aria-expanded={expandedCategories.has(category.id)}>
                         <h2>{category.title}</h2><span>{expandedCategories.has(category.id) ? 'СВЕРНУТЬ' : 'ОТКРЫТЬ'}</span>
                       </button>
-                      <span className="category-kind">СВОЯ КАТЕГОРИЯ</span>
                     </div>
                     {expandedCategories.has(category.id) && <div className="custom-fields">
                       {hasGoodsAssignment && employeeField && productField && (
@@ -959,6 +985,7 @@ function InnerPage({
                 <div><h2>Категории формы</h2><p>Блоки появятся во вкладке «Сдать смену».</p></div>
               </div>
               <span className="category-count">{categories.length} КАТЕГОРИИ</span>
+              <button type="button" className="open-category-editor" onClick={openNewCategoryEditor}>Редактировать категории</button>
             </div>
             <div className="category-list">
               {categories.map((category) => (
@@ -974,6 +1001,8 @@ function InnerPage({
                     </div>
                   </div>
                   <div className="category-actions">
+                    <button type="button" className="move-category" onClick={() => moveCategory(category.id, -1)} aria-label={`Поднять категорию ${category.title}`}>↑</button>
+                    <button type="button" className="move-category" onClick={() => moveCategory(category.id, 1)} aria-label={`Опустить категорию ${category.title}`}>↓</button>
                     <button
                       className="edit-category"
                       aria-label={`Настроить категорию ${category.title}`}
@@ -992,6 +1021,10 @@ function InnerPage({
                       Удалить
                     </button>
                   </div>
+                  <label className="category-visibility">
+                    <input type="checkbox" checked={Boolean(category.hiddenByDefault)} onChange={(event) => onToggleCategoryHidden(category.id, event.target.checked)} />
+                    <span>Скрывать по умолчанию в сдаче смены</span>
+                  </label>
                 </article>
               ))}
               {categories.length === 0 && (
@@ -1003,7 +1036,9 @@ function InnerPage({
             </div>
           </section>
 
-          <aside className="panel category-builder">
+          {categoryEditorOpen && <div className="category-editor-overlay" role="dialog" aria-modal="true" aria-label="Редактор категорий">
+          <aside className="panel category-builder category-editor-modal">
+            <div className="category-editor-header"><p className="eyebrow">РЕДАКТОР КАТЕГОРИЙ</p><button type="button" className="category-editor-close" onClick={closeCategoryEditor}>Закрыть</button></div>
             <p className="eyebrow">{editingCategoryId ? 'НАСТРОЙКА КАТЕГОРИИ' : 'НОВАЯ КАТЕГОРИЯ'}</p>
             <h2>{editingCategoryId ? 'Измените блок формы' : 'Соберите блок формы'}</h2>
             <p className="builder-description">Задайте название и отметьте инструменты, которые понадобятся сотруднику.</p>
@@ -1084,13 +1119,15 @@ function InnerPage({
               <span>ПРЕДПРОСМОТР</span>
               <strong>{categoryName || 'Название категории'}</strong>
               <small>{selectedTools.length ? `${selectedTools.length} типа полей` : 'Инструменты не выбраны'}</small>
+              <div className="category-preview-form"><span>Так увидит сотрудник</span><div className="preview-field">{categoryName || 'Название категории'}</div>{selectedTools.includes('employee') && <div className="preview-field">Выберите сотрудника</div>}{selectedTools.includes('product') && <div className="preview-field">Выберите товары</div>}{inputLabels.filter(Boolean).map((label) => <div className="preview-field" key={label}>{label}</div>)}</div>
             </div>
 
             <div className="builder-actions">
               <button className="wide-action" onClick={createCategory}>{editingCategoryId ? 'Сохранить изменения' : 'Добавить категорию'}</button>
-              {editingCategoryId && <button type="button" className="cancel-category" onClick={resetCategoryBuilder}>Отменить</button>}
+              {editingCategoryId && <button type="button" className="cancel-category" onClick={closeCategoryEditor}>Отменить</button>}
             </div>
           </aside>
+          </div>}
         </div>
       )}
     </>
@@ -1142,7 +1179,7 @@ export default function DesignApp() {
       if (items) setInventoryFacts(Object.fromEntries(items.map((item) => [String(item.id || item.name), item.factQuantity])))
     })
     getCustomShiftItems().then((items) => {
-      if (items.length) setCategories(items.map((item) => ({ id: Number(item.id) || Date.now(), title: item.label, tools: (item.tools || ['input']) as CategoryTool[], fields: item.fields })))
+      if (items.length) setCategories(items.map((item) => ({ id: Number(item.id) || Date.now(), title: item.label, tools: (item.tools || ['input']) as CategoryTool[], fields: item.fields, hiddenByDefault: item.hiddenByDefault })))
     })
   }, [isLoggedIn])
 
@@ -1410,17 +1447,26 @@ export default function DesignApp() {
               onInventoryFactChange={(id, value) => setInventoryFacts((current) => ({ ...current, [id]: value }))}
               onInventorySave={saveInventory}
               onShiftSaved={(report) => setReports((current) => [report, ...current])}
+              onReorderCategories={(updated) => {
+                setCategories(updated)
+                saveCustomShiftItems(updated.map((item) => ({ id: String(item.id), label: item.title, tools: item.tools as CustomShiftTool[], fields: item.fields, hiddenByDefault: item.hiddenByDefault })))
+              }}
+              onToggleCategoryHidden={(id, hidden) => {
+                const updated = categories.map((category) => category.id === id ? { ...category, hiddenByDefault: hidden } : category)
+                setCategories(updated)
+                saveCustomShiftItems(updated.map((item) => ({ id: String(item.id), label: item.title, tools: item.tools as CustomShiftTool[], fields: item.fields, hiddenByDefault: item.hiddenByDefault })))
+              }}
               onAddCategory={(title, tools, fields, editingId) => {
                 const updated = editingId
                   ? categories.map((category) => category.id === editingId ? { ...category, title, tools, fields } : category)
-                  : [...categories, { id: Date.now(), title, tools, fields }]
+                  : [...categories, { id: Date.now(), title, tools, fields, hiddenByDefault: false }]
                 setCategories(updated)
-                saveCustomShiftItems(updated.map((item) => ({ id: String(item.id), label: item.title, tools: item.tools as CustomShiftTool[], fields: item.fields })))
+                saveCustomShiftItems(updated.map((item) => ({ id: String(item.id), label: item.title, tools: item.tools as CustomShiftTool[], fields: item.fields, hiddenByDefault: item.hiddenByDefault })))
               }}
               onDeleteCategory={(id) => {
                 const updated = categories.filter((category) => category.id !== id)
                 setCategories(updated)
-                saveCustomShiftItems(updated.map((item) => ({ id: String(item.id), label: item.title, tools: item.tools as CustomShiftTool[], fields: item.fields })))
+                saveCustomShiftItems(updated.map((item) => ({ id: String(item.id), label: item.title, tools: item.tools as CustomShiftTool[], fields: item.fields, hiddenByDefault: item.hiddenByDefault })))
               }}
             />
           )}
