@@ -1,6 +1,7 @@
 import { appConfig, isSupabaseConfigured } from '../config/env';
 
 const memoryCache: Record<string, { data: any; timestamp: number }> = {};
+const tableErrors: Record<string, Error | undefined> = {};
 const CACHE_TTL = 60_000;
 
 const clearTableCache = (table: string) => {
@@ -55,9 +56,11 @@ export const supabase = {
     if (cached && Date.now() - cached.timestamp < CACHE_TTL) return cached.data;
     try {
       const data = await readResponse(await fetchWithRetry(getUrl(table, query)));
+      tableErrors[table] = undefined;
       if (data) memoryCache[cacheKey] = { data, timestamp: Date.now() };
       return data;
     } catch (error: any) {
+      tableErrors[table] = error instanceof Error ? error : new Error(String(error));
       console.log('Supabase select error:', error?.message || error);
       return cached?.data ?? [];
     }
@@ -120,4 +123,5 @@ export const supabase = {
   clearCache: () => {
     Object.keys(memoryCache).forEach((key) => delete memoryCache[key]);
   },
+  getLastError: (table: string): Error | undefined => tableErrors[table],
 };

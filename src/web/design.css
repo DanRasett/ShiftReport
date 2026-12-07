@@ -658,6 +658,21 @@ main {
   padding: 14px 16px;
   box-shadow: 0 14px 50px rgb(0 0 0 / 45%);
   font-size: 12px;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition: opacity 280ms ease, transform 280ms ease;
+}
+
+.toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.toast.is-hiding {
+  opacity: 0;
+  transform: translateY(12px);
 }
 
 .toast button {

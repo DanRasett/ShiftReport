@@ -87,9 +87,10 @@ export const getWorkersFromSupabase = async (): Promise<any[]> => {
 };
 
 export const getWorkersWithSettings = async (): Promise<any[]> => {
-  try {
-    return await supabase.select('workers', 'select=*&order=id.asc') || [];
-  } catch { return []; }
+  const workers = await supabase.select('workers', 'select=*&order=id.asc') || [];
+  const error = supabase.getLastError('workers');
+  if (error) throw error;
+  return workers;
 };
 
 export const updateWorkerSettings = async (

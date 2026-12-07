@@ -223,6 +223,8 @@ function InnerPage({
   onInventoryFactChange,
   onInventorySave,
   onShiftSaved,
+  workersLoadError,
+  currentUserName,
 }: {
   active: string
   onNotice: (message: string) => void
@@ -237,6 +239,8 @@ function InnerPage({
   onInventoryFactChange: (id: string, value: string) => void
   onInventorySave: () => Promise<void>
   onShiftSaved: (report: SavedReport) => void
+  workersLoadError: string
+  currentUserName: string
 }) {
   const [categoryName, setCategoryName] = useState('')
   const [selectedTools, setSelectedTools] = useState<CategoryTool[]>(['input'])
@@ -250,6 +254,7 @@ function InnerPage({
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
   const [selectedReport, setSelectedReport] = useState<SavedReport | null>(null)
   const [historyFilter, setHistoryFilter] = useState<'all' | 'differences'>('all')
+  const [historySearch, setHistorySearch] = useState('')
   const [historyPage, setHistoryPage] = useState(1)
   const historyPageSize = 12
   const [shiftForm, setShiftForm] = useState({
@@ -260,13 +265,23 @@ function InnerPage({
     factCashless: '',
     transfers: '',
   })
+  useEffect(() => {
+    if (currentUserName) {
+      setShiftForm((current) => ({ ...current, workerName: currentUserName }))
+    }
+  }, [currentUserName])
   const workerOptions = workers
     .map((worker) => [worker.first_name, worker.last_name].filter(Boolean).join(' ').trim())
     .filter(Boolean)
   const productOptions = goodsCatalog
     .map((good) => good.title.trim())
     .filter((title, index, list) => title.length > 0 && list.indexOf(title) === index)
-  const filteredHistoryReports = reports.filter((report) => historyFilter === 'all' || report.difference !== 0)
+  const normalizedHistorySearch = historySearch.trim().toLocaleLowerCase('ru-RU')
+  const filteredHistoryReports = reports.filter((report) => {
+    const matchesFilter = historyFilter === 'all' || report.difference !== 0
+    const matchesSearch = !normalizedHistorySearch || (report.workerName || 'Без имени').toLocaleLowerCase('ru-RU').includes(normalizedHistorySearch)
+    return matchesFilter && matchesSearch
+  })
   const historyPageCount = Math.max(1, Math.ceil(filteredHistoryReports.length / historyPageSize))
   const visibleHistoryReports = filteredHistoryReports.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize)
   const reportMetrics = useMemo(() => {
@@ -493,8 +508,9 @@ function InnerPage({
                 <div className="fields two-columns">
                   <label className="field">
                     <span>Сотрудник</span>
-                    <select value={shiftForm.workerName} onChange={(event) => updateShift('workerName', event.target.value)}>
+                    <select value={shiftForm.workerName} onChange={(event) => updateShift('workerName', event.target.value)} disabled={Boolean(currentUserName)}>
                       <option value="">Выберите сотрудника</option>
+                      {currentUserName && !workerOptions.includes(currentUserName) && <option value={currentUserName}>{currentUserName}</option>}
                       {workerOptions.map((worker) => (
                         <option key={worker}>{worker}</option>
                       ))}
@@ -788,7 +804,7 @@ function InnerPage({
       {active === 'История' && (
         <article className="panel data-panel">
           <div className="table-tools">
-            <div className="search-box">⌕ <input aria-label="Поиск" placeholder="Поиск по сотруднику" /></div>
+            <div className="search-box">⌕ <input aria-label="Поиск" placeholder="Поиск по сотруднику" value={historySearch} onChange={(event) => { setHistorySearch(event.target.value); setHistoryPage(1) }} /></div>
             <div className="segmented">
               <button className={historyFilter === 'all' ? 'active' : ''} onClick={() => { setHistoryFilter('all'); setHistoryPage(1) }}>Все</button>
               <button className={historyFilter === 'differences' ? 'active' : ''} onClick={() => { setHistoryFilter('differences'); setHistoryPage(1) }}>С расхождением</button>
@@ -902,6 +918,7 @@ function InnerPage({
       {active === 'Сотрудники' && (
         <>
           <div className="team-toolbar"><div><span>ВСЕГО В КОМАНДЕ</span><strong>{workers.length} сотрудников</strong></div><button onClick={() => onNotice('Форма нового сотрудника открыта')}>+ Добавить сотрудника</button></div>
+          {workersLoadError && <p role="alert" className="builder-hint">Не удалось загрузить сотрудников из Supabase: {workersLoadError}</p>}
           <div className="staff-grid">
             {(workers.length ? workers.map((worker) => {
               const name = [worker.first_name, worker.last_name].filter(Boolean).join(' ') || worker.nickname || 'Без имени'
@@ -1081,6 +1098,7 @@ export default function DesignApp() {
   const [workers, setWorkers] = useState<any[]>([])
   const [goods, setGoods] = useState<any[]>([])
   const [goodsCatalog, setGoodsCatalog] = useState<ProductOption[]>([])
+  const [workersLoadError, setWorkersLoadError] = useState('')
   const [inventoryFacts, setInventoryFacts] = useState<Record<string, string>>({})
 
   useEffect(() => {
@@ -1091,7 +1109,13 @@ export default function DesignApp() {
     }
 
     getHistory().then(setReports)
-    getWorkersWithSettings().then(setWorkers)
+    getWorkersWithSettings().then((items) => {
+      setWorkersLoadError('')
+      setWorkers(items)
+    }).catch((error: any) => {
+      setWorkers([])
+      setWorkersLoadError(error?.message || 'Не удалось загрузить сотрудников из Supabase')
+    })
     Promise.all([getGoodsData(), getGoodsWithPrices().catch(() => [])]).then(([items, pricedItems]) => {
       setGoods(items)
       const prices = new Map(pricedItems.map((item) => [item.id, item.cost]))
@@ -1112,10 +1136,26 @@ export default function DesignApp() {
   const [period, setPeriod] = useState('7 дней')
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [noticeVisible, setNoticeVisible] = useState(false)
   const [categories, setCategories] = useState<ShiftCategory[]>(initialCategories)
   const userDisplayName = currentUserName || 'Авторизованный пользователь'
   const userInitials = userDisplayName.split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || '—'
   const userRole = userRoles[0] || 'Пользователь'
+
+  useEffect(() => {
+    if (!notice) {
+      setNoticeVisible(false)
+      return
+    }
+
+    setNoticeVisible(true)
+    const hideTimer = window.setTimeout(() => setNoticeVisible(false), 4000)
+    const removeTimer = window.setTimeout(() => setNotice(''), 4300)
+    return () => {
+      window.clearTimeout(hideTimer)
+      window.clearTimeout(removeTimer)
+    }
+  }, [notice])
 
   const dashboard = useMemo(() => {
     const cash = reports.reduce((sum, report) => sum + report.factCash, 0)
@@ -1347,6 +1387,8 @@ export default function DesignApp() {
               onNotice={setNotice}
               categories={categories}
               workers={workers}
+              workersLoadError={workersLoadError}
+              currentUserName={currentUserName}
               goods={goods}
               goodsCatalog={goodsCatalog}
               reports={reports}
@@ -1372,7 +1414,7 @@ export default function DesignApp() {
       </main>
 
       {notice && (
-        <div className="toast" role="status">
+        <div className={`toast ${noticeVisible ? 'is-visible' : 'is-hiding'}`} role="status">
           <span>{notice}</span>
           <button onClick={() => setNotice('')}>Закрыть</button>
         </div>
