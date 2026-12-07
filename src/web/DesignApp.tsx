@@ -5,6 +5,7 @@ import { getCustomShiftFields, getCustomShiftItems, saveCustomShiftItems, type C
 import type { SavedReport } from '../types'
 import { getGoodsData, getGoodsWithPrices } from '../utils/smartshell'
 import { useAuth } from '../utils/AuthContext'
+import { getReportText } from '../utils/export'
 import './design.css'
 
 type IconName =
@@ -20,6 +21,45 @@ type IconName =
   | 'arrow'
   | 'trend'
   | 'menu'
+
+function getPaginationItems(currentPage: number, pageCount: number): Array<number | string> {
+  if (pageCount <= 7) return Array.from({ length: pageCount }, (_, index) => index + 1)
+
+  const pages = new Set<number>([1, pageCount, currentPage - 1, currentPage, currentPage + 1])
+  if (currentPage <= 4) [2, 3, 4, 5].forEach((page) => pages.add(page))
+  if (currentPage >= pageCount - 3) [pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1].forEach((page) => pages.add(page))
+
+  const sortedPages = Array.from(pages).filter((page) => page >= 1 && page <= pageCount).sort((a, b) => a - b)
+  const result: Array<number | string> = []
+  sortedPages.forEach((page, index) => {
+    if (index > 0 && page - sortedPages[index - 1] > 1) result.push(`ellipsis-${page}`)
+    result.push(page)
+  })
+  return result
+}
+
+async function copyReportText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const copied = document.execCommand('copy')
+    textarea.remove()
+    return copied
+  } catch (error) {
+    console.warn('Не удалось скопировать отчёт в буфер обмена', error)
+    return false
+  }
+}
 
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
@@ -208,6 +248,10 @@ function InnerPage({
   const [goodsTakenGroups, setGoodsTakenGroups] = useState<Record<string, GoodsTakenGroup[]>>({})
   const [openProductDropdown, setOpenProductDropdown] = useState<string | null>(null)
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
+  const [selectedReport, setSelectedReport] = useState<SavedReport | null>(null)
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'differences'>('all')
+  const [historyPage, setHistoryPage] = useState(1)
+  const historyPageSize = 12
   const [shiftForm, setShiftForm] = useState({
     workerName: '',
     dashCash: '',
@@ -222,6 +266,9 @@ function InnerPage({
   const productOptions = goodsCatalog
     .map((good) => good.title.trim())
     .filter((title, index, list) => title.length > 0 && list.indexOf(title) === index)
+  const filteredHistoryReports = reports.filter((report) => historyFilter === 'all' || report.difference !== 0)
+  const historyPageCount = Math.max(1, Math.ceil(filteredHistoryReports.length / historyPageSize))
+  const visibleHistoryReports = filteredHistoryReports.slice((historyPage - 1) * historyPageSize, historyPage * historyPageSize)
   const reportMetrics = useMemo(() => {
     const revenue = reports.reduce((sum, report) => sum + report.factTotal, 0)
     const difference = reports.reduce((sum, report) => sum + report.difference, 0)
@@ -236,15 +283,14 @@ function InnerPage({
     }
   }, [reports])
   const updateShift = (key: keyof typeof shiftForm, value: string) => setShiftForm((current) => ({ ...current, [key]: value }))
-  const fallbackWorkers = ['Денис Докучаев', 'Наиль Хасьянов', 'Тагир Хасьянов']
   const headings: Record<string, [string, string, string]> = {
-    'Сдать смену': ['ОТЧЁТ / НОВАЯ СМЕНА', 'Сдать смену', 'Заполните показатели и проверьте итог перед отправкой.'],
-    Отчёты: ['АНАЛИТИКА', 'Отчёты', 'Сводные показатели бизнеса за выбранный период.'],
-    История: ['АРХИВ', 'История смен', 'Все закрытые смены, расхождения и комментарии.'],
-    Зарплата: ['РАСЧЁТЫ', 'Зарплата', 'Начисления сотрудникам за выбранный период.'],
-    Товары: ['СКЛАД', 'Инвентаризация', 'Фактические остатки и расхождения по товарам.'],
-    Сотрудники: ['КОМАНДА', 'Сотрудники', 'Ставки, роли и параметры расчёта зарплаты.'],
-    Настройки: ['КОНФИГУРАЦИЯ', 'Настройки смены', 'Настройте категории и поля формы под рабочий процесс команды.'],
+    'Сдать смену': ['', 'Формирование отчёта', ''],
+    Отчёты: ['', 'Аналитика отчётов', 'Сводные показатели бизнеса за выбранный период.'],
+    История: ['', 'История смен', ''],
+    Зарплата: ['', 'Расчёт зарплаты', ''],
+    Товары: ['', 'Инвентаризация товаров', ''],
+    Сотрудники: ['', 'Сотрудники', ''],
+    Настройки: ['', 'Общие настройки', ''],
   }
   const [eyebrow, title, subtitle] = headings[active] ?? ['РАЗДЕЛ', active, 'Рабочий раздел системы.']
 
@@ -422,8 +468,9 @@ function InnerPage({
       difference: calculation.difference,
     }
     await saveReport(report)
+    const copied = await copyReportText(getReportText(report))
     onShiftSaved(report)
-    onNotice('Отчёт сохранён и отправлен')
+    onNotice(copied ? 'Отчёт сохранён и скопирован' : 'Отчёт сохранён, но не удалось скопировать текст')
   }
 
   return (
@@ -448,7 +495,7 @@ function InnerPage({
                     <span>Сотрудник</span>
                     <select value={shiftForm.workerName} onChange={(event) => updateShift('workerName', event.target.value)}>
                       <option value="">Выберите сотрудника</option>
-                      {(workerOptions.length ? workerOptions : ['Денис Докучаев', 'Наиль Хасьянов', 'Тагир Хасьянов']).map((worker) => (
+                      {workerOptions.map((worker) => (
                         <option key={worker}>{worker}</option>
                       ))}
                     </select>
@@ -518,7 +565,7 @@ function InnerPage({
                                   <span>{employeeField.label}</span>
                                   <select value={group.workerName} onChange={(event) => updateGoodsGroup(category.id, group.id, (current) => ({ ...current, workerName: event.target.value }))}>
                                     <option value="">Выберите сотрудника</option>
-                                    {(workerOptions.length ? workerOptions : fallbackWorkers).map((worker) => <option key={worker}>{worker}</option>)}
+                                    {workerOptions.map((worker) => <option key={worker}>{worker}</option>)}
                                   </select>
                                 </label>
                                 <div className="field product-dropdown-field">
@@ -604,7 +651,7 @@ function InnerPage({
                                 <span>{employeeField.label}</span>
                                 <select value={group.workerName} onChange={(event) => updateGoodsGroup(category.id, group.id, (current) => ({ ...current, workerName: event.target.value }))}>
                                   <option value="">Выберите сотрудника</option>
-                                  {(workerOptions.length ? workerOptions : fallbackWorkers).map((worker) => <option key={worker}>{worker}</option>)}
+                                  {workerOptions.map((worker) => <option key={worker}>{worker}</option>)}
                                 </select>
                               </label>
                               {fields.filter((field) => field.type === 'input').map((field) => (
@@ -669,7 +716,7 @@ function InnerPage({
                               <span>{field.label}</span>
                               <select value={customValues[field.id] || ''} onChange={(event) => setCustomValues((current) => ({ ...current, [field.id]: event.target.value }))}>
                                 <option value="" disabled>Выберите сотрудника</option>
-                                {(workerOptions.length ? workerOptions : fallbackWorkers).map((worker) => <option key={worker}>{worker}</option>)}
+                                {workerOptions.map((worker) => <option key={worker}>{worker}</option>)}
                               </select>
                             </label>
                           )}
@@ -742,23 +789,65 @@ function InnerPage({
         <article className="panel data-panel">
           <div className="table-tools">
             <div className="search-box">⌕ <input aria-label="Поиск" placeholder="Поиск по сотруднику" /></div>
-            <div className="segmented"><button className="active">Все</button><button>С расхождением</button></div>
+            <div className="segmented">
+              <button className={historyFilter === 'all' ? 'active' : ''} onClick={() => { setHistoryFilter('all'); setHistoryPage(1) }}>Все</button>
+              <button className={historyFilter === 'differences' ? 'active' : ''} onClick={() => { setHistoryFilter('differences'); setHistoryPage(1) }}>С расхождением</button>
+            </div>
           </div>
           <div className="data-table history-table">
             <div className="table-row table-head"><span>ДАТА / ВРЕМЯ</span><span>СОТРУДНИК</span><span>ВЫРУЧКА</span><span>РАСХОЖДЕНИЕ</span><span>СТАТУС</span><span /></div>
-            {reports.slice(0, 12).map((report) => {
+            {visibleHistoryReports.map((report) => {
               const difference = report.difference === 0 ? 'Точно' : `${report.difference > 0 ? '+' : '−'} ${Math.abs(report.difference).toLocaleString('ru-RU')} ₽`
               const row = [new Date(report.date).toLocaleString('ru-RU'), report.workerName || 'Без имени', `${report.factTotal.toLocaleString('ru-RU')} ₽`, difference, 'Закрыта']
               return (
-              <button className="table-row" key={row[0]} onClick={() => onNotice(`Открыт отчёт: ${row[1]}`)}>
+              <button className="table-row" key={report.id} onClick={() => setSelectedReport(report)}>
                 {row.map((cell, index) => <span key={cell} className={index === 3 ? (cell.startsWith('−') ? 'negative' : 'positive') : ''}>{cell}</span>)}
                 <span>→</span>
               </button>
               )
             })}
           </div>
-          <div className="pagination"><span>Показано {Math.min(reports.length, 12)} из {reports.length} смен</span><div><button>←</button><button className="active">1</button><button>2</button><button>3</button><button>→</button></div></div>
+          <div className="pagination">
+            <span>Показано {filteredHistoryReports.length ? (historyPage - 1) * historyPageSize + 1 : 0}–{Math.min(historyPage * historyPageSize, filteredHistoryReports.length)} из {filteredHistoryReports.length} смен</span>
+            <div>
+              <button disabled={historyPage === 1} onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}>←</button>
+              {getPaginationItems(historyPage, historyPageCount).map((item) => typeof item === 'number' ? (
+                <button key={item} className={historyPage === item ? 'active' : ''} onClick={() => setHistoryPage(item)}>{item}</button>
+              ) : (
+                <span key={item} aria-hidden="true">…</span>
+              ))}
+              <button disabled={historyPage === historyPageCount} onClick={() => setHistoryPage((page) => Math.min(historyPageCount, page + 1))}>→</button>
+            </div>
+          </div>
         </article>
+      )}
+
+      {selectedReport && (
+        <div
+          role="presentation"
+          onClick={() => setSelectedReport(null)}
+          style={{ position: 'fixed', inset: 0, zIndex: 20, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(8, 12, 18, 0.72)' }}
+        >
+          <article className="panel" role="dialog" aria-modal="true" aria-labelledby="report-view-title" onClick={(event) => event.stopPropagation()} style={{ width: 'min(720px, 100%)', maxHeight: '90vh', overflow: 'auto' }}>
+            <div className="panel-header">
+              <div>
+                <p className="eyebrow">ПРОСМОТР ОТЧЁТА</p>
+                <h2 id="report-view-title">{selectedReport.workerName || 'Без имени'}</h2>
+                <p>{new Date(selectedReport.date).toLocaleString('ru-RU')}</p>
+              </div>
+              <button aria-label="Закрыть просмотр" onClick={() => setSelectedReport(null)}>Закрыть</button>
+            </div>
+            <div className="summary-lines">
+              <div><span>Дэш</span><strong>{selectedReport.dashTotal.toLocaleString('ru-RU')} ₽</strong></div>
+              <div><span>Факт</span><strong>{selectedReport.factTotal.toLocaleString('ru-RU')} ₽</strong></div>
+              <div><span>Нал / карта</span><strong>{selectedReport.factCash.toLocaleString('ru-RU')} / {selectedReport.factCashless.toLocaleString('ru-RU')} ₽</strong></div>
+              <div><span>2%</span><strong>{selectedReport.twoPercent.toLocaleString('ru-RU')} ₽</strong></div>
+              <div><span>Расхождение</span><strong>{selectedReport.difference.toLocaleString('ru-RU')} ₽</strong></div>
+            </div>
+            <pre style={{ whiteSpace: 'pre-wrap', margin: '24px 0 0', color: 'var(--text, #dce5ef)', font: 'inherit', lineHeight: 1.55 }}>{getReportText(selectedReport)}</pre>
+            <button className="wide-action" style={{ marginTop: 20 }} onClick={() => copyReportText(getReportText(selectedReport)).then((copied) => onNotice(copied ? 'Текст отчёта скопирован' : 'Не удалось скопировать текст'))}>Копировать текст отчёта</button>
+          </article>
+        </div>
       )}
 
       {active === 'Зарплата' && (
@@ -818,11 +907,7 @@ function InnerPage({
               const name = [worker.first_name, worker.last_name].filter(Boolean).join(' ') || worker.nickname || 'Без имени'
               const initials = name.split(/\s+/).map((part: string) => part[0]).join('').slice(0, 2).toUpperCase()
               return [initials, name, worker.role || worker.roles || 'Сотрудник', Number(worker.base_salary || 0).toLocaleString('ru-RU')]
-            }) : [
-              ['ДД', 'Денис Докучаев', 'Оператор', '2 000'], ['НХ', 'Наиль Хась��нов', 'Оператор', '1 500'],
-              ['ТХ', 'Тагир Хась��нов', 'Оператор', '1 500'], ['КК', 'Кирилл Кудрявцев', 'Оператор', '1 700'],
-              ['ОШ', 'Олег Швыряев', 'Оператор', '1 600'], ['ОГ', 'Омар Габибов', 'Старший оператор', '1 400'],
-            ]).map(([initials, name, role, rate], index) => (
+            }) : []).map(([initials, name, role, rate], index) => (
               <article className="panel staff-card" key={name}>
                 <div className="staff-top"><span>{initials}</span><i className={index < 5 ? 'online' : ''} /></div>
                 <h2>{name}</h2><p>{role}</p>
@@ -1071,13 +1156,13 @@ export default function DesignApp() {
       <aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
         <div className="brand">
           <div>
-            <strong>SHIFT REPORT</strong>
-            <span>РАБОЧАЯ СИСТЕМА</span>
+            <strong>CyberStreet</strong>
+            <span>СЕРВИС СДАЧИ СМЕН</span>
           </div>
         </div>
 
         <nav className="nav" aria-label="Основная навигация">
-          <span className="nav-caption">РАБОТА</span>
+          <span className="nav-caption">НАВИГАЦИЯ</span>
           {navigation.map((item) => (
             <button
               className={active === item.label ? 'active' : ''}
@@ -1116,11 +1201,10 @@ export default function DesignApp() {
           <button className="menu-button" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
             <Icon name="menu" />
           </button>
-          <div className="mobile-brand">SHIFT REPORT</div>
-          <div className="status"><span /> СИСТЕМА РАБОТАЕТ</div>
+          <div className="mobile-brand">CyberStreet</div>
           <button className="primary-action" onClick={() => chooseSection('Сдать смену')}>
             <Icon name="plus" size={18} />
-            Новая смена
+            Закрытие смены
           </button>
         </header>
 
@@ -1129,9 +1213,9 @@ export default function DesignApp() {
           <>
           <section className="page-heading">
             <div>
-              <p className="eyebrow">КОНТРОЛЬ СМЕН</p>
-              <h1>{active === 'Обзор' ? 'Рабочий обзор' : active}</h1>
-              <p>Выручка, смены и команда — всё важное на одном экране.</p>
+              <p className="eyebrow"></p>
+              <h1>{active === 'Обзор' ? 'Общая статистика' : active}</h1>
+              <p></p>
             </div>
             <div className="date">ПН, 24 НОЯБРЯ</div>
           </section>

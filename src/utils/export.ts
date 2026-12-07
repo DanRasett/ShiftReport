@@ -4,6 +4,31 @@ import { SavedReport } from '../types';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
 
+type GoodsTaken = NonNullable<SavedReport['goodsTaken']>;
+
+export const formatGoodsTakenText = (goods: GoodsTaken): string => {
+  const grouped = new Map<string, { workerName: string; name: string; quantity: number; price: number }>();
+  goods.forEach((good) => {
+    const workerName = good.workerName || '—';
+    const key = `${workerName}\u0000${good.name}`;
+    const current = grouped.get(key);
+    if (current) current.quantity += good.quantity || 0;
+    else grouped.set(key, { workerName, name: good.name, quantity: good.quantity || 0, price: good.price || 0 });
+  });
+  let previousWorker = '';
+  return Array.from(grouped.values()).map((good) => {
+    const workerPrefix = good.workerName === previousWorker ? '                    ' : `${good.workerName}: `;
+    previousWorker = good.workerName;
+    return `${workerPrefix}${good.name} ×${good.quantity} = ${formatNum(good.price)} ₽`;
+  }).join('\n') || '—';
+};
+
+export const formatWriteOffGoodsText = (goods: GoodsTaken): string => {
+  const grouped = new Map<string, number>();
+  goods.forEach((good) => grouped.set(good.name, (grouped.get(good.name) || 0) + (good.quantity || 0)));
+  return Array.from(grouped, ([name, quantity]) => `${name} ×${quantity}`).join('\n') || '—';
+};
+
 // Экспорт всей истории в Excel с тремя вкладками
 export const exportHistoryToExcel = async (reports: SavedReport[]) => {
   const workbook = new ExcelJS.Workbook();
@@ -113,9 +138,12 @@ export const getReportText = (report: SavedReport): string => {
 Уборщица: ${formatNum(report.cleanerAmount || 0)} ₽
 ---
 Взято товарами:
-${(report.goodsTaken || []).map(g => `${g.workerName || '—'}: ${g.name} ×${g.quantity} = ${formatNum(g.quantity * g.price)} ₽`).join('\n') || '—'}
+${formatGoodsTakenText(report.goodsTaken || [])}
 Взято деньгами:
 ${(report.cashTakenItems || []).map(c => `${c.workerName || '—'}: ${formatNum(c.amount)} ₽`).join('\n') || '—'}
+---
+Товары для списания:
+${formatWriteOffGoodsText(report.goodsTaken || [])}
 ---
 2%: ${formatNum(report.twoPercent)} ₽
 ${report.difference > 0 ? 'Пересдача' : 'Недосдача'}: ${formatNum(report.difference)} ₽
@@ -212,9 +240,12 @@ export const exportReportToText = (report: SavedReport) => {
 Недостача: ${formatNum(report.shortageAmount || 0)} ₽
 ---
 Взято товарами:
-${(report.goodsTaken || []).map(g => `${g.workerName || '—'}: ${g.name} ×${g.quantity} = ${formatNum(g.quantity * g.price)} ₽`).join('\n') || '—'}
+${formatGoodsTakenText(report.goodsTaken || [])}
 Взято деньгами:
 ${(report.cashTakenItems || []).map(c => `${c.workerName || '—'}: ${formatNum(c.amount)} ₽`).join('\n') || '—'}
+---
+Товары для списания:
+${formatWriteOffGoodsText(report.goodsTaken || [])}
 ---
 2%: ${formatNum(report.twoPercent)} ₽
 ${report.difference > 0 ? 'Пересдача' : 'Недосдача'}: ${formatNum(report.difference)} ₽

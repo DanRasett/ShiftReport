@@ -104,7 +104,6 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
       <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={[styles.topbar, isDesktop && styles.topbarDesktop]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Открыть меню" onPress={() => navigation.openDrawer()} style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}><MenuGlyph /></Pressable>
         <View style={styles.brand}><View style={styles.brandMark}><Text style={styles.brandMarkText}>S</Text></View><View><Text style={styles.brandTitle}>SHIFT REPORT</Text><Text style={styles.brandSubtitle}>РАБОЧАЯ СИСТЕМА</Text></View></View>
-        <View style={styles.onlineStatus}><View style={styles.onlineDot} /><Text style={styles.onlineText}>СИСТЕМА РАБОТАЕТ</Text></View>
         <Pressable accessibilityRole="button" accessibilityLabel="Новая смена" onPress={() => navigation.navigate('Смена')} style={({ pressed }) => [styles.primaryAction, pressed && styles.pressed]}><Text style={styles.primaryActionText}>+ Новая смена</Text></Pressable>
       </Animated.View>
 

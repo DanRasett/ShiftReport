@@ -3,6 +3,8 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
   Alert, ActivityIndicator,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Share } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { getReportById, updateReport, getWorkersFromSupabase } from '../utils/storage';
 import { getGoodsWithPrices } from '../utils/smartshell';
@@ -13,8 +15,34 @@ import { COLORS } from '../theme';
 import Animated from 'react-native-reanimated';
 import { screenEntrance, useScreenMotion, useScreenMotionKey } from '../utils/screenMotion';
 import DesignHeader from '../components/DesignHeader';
+import { getReportText } from '../utils/export';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
+
+const copyReportText = async (text: string): Promise<boolean> => {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+    } else if (typeof document !== 'undefined') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      textarea.remove();
+      if (!copied) throw new Error('document.execCommand(copy) returned false');
+    } else {
+      await Clipboard.setStringAsync(text);
+    }
+    return true;
+  } catch (error) {
+    console.warn('Не удалось скопировать отчёт в буфер обмена', error);
+    return false;
+  }
+};
 
 export default function EditReportScreen() {
   const screenMotionStyle = useScreenMotion();
@@ -137,6 +165,27 @@ export default function EditReportScreen() {
       cashTakenTotalAmount
     );
 
+    const updatedReport: SavedReport = {
+      ...report!,
+      factCash: parseFloat(factCash) || 0,
+      factCashless: parseFloat(factCashless) || 0,
+      factTotal: calc.factTotal,
+      twoPercent: calc.twoPercent,
+      difference: calc.difference,
+      cleanerAmount: cleanAmount,
+      transfers: transAmount,
+      goodsTaken: goodsTaken.filter(g => g.workerName.trim() && g.goodsName.trim()).map(g => ({
+        workerName: g.workerName,
+        name: g.goodsName,
+        quantity: parseInt(g.quantity) || 0,
+        price: parseInt(g.price) || 0,
+      })),
+      cashTakenItems: cashTaken.filter(c => c.workerName.trim() && c.amount.trim()).map(c => ({
+        workerName: c.workerName,
+        amount: parseInt(c.amount) || 0,
+      })),
+    };
+
     await updateReport(reportId, {
       fact_cash: parseFloat(factCash) || 0,
       fact_cashless: parseFloat(factCashless) || 0,
@@ -161,9 +210,12 @@ export default function EditReportScreen() {
         })),
     });
 
+    const text = getReportText(updatedReport);
+    await copyReportText(text);
     setSaving(false);
     Alert.alert('Сохранено', 'Отчёт обновлён');
     navigation.goBack();
+    setTimeout(() => Share.share({ message: text }).catch(() => undefined), 300);
   };
 
   if (loading) {

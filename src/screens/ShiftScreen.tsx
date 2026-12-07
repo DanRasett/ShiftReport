@@ -6,6 +6,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as Sharing from 'expo-sharing';
+import * as Clipboard from 'expo-clipboard';
 import { ShiftForm, SavedReport, FineRecord } from '../types';
 import { calculateShift } from '../utils/calculations';
 import { saveDraft, getDraft, clearDraft, getWorkersFromSupabase, saveFine, getUnpaidFines, saveReport } from '../utils/storage';
@@ -20,8 +21,38 @@ import { COLORS } from '../theme';
 import Animated from 'react-native-reanimated';
 import { screenEntrance, useScreenMotion, useScreenMotionKey } from '../utils/screenMotion';
 import DesignHeader from '../components/DesignHeader';
+import { formatGoodsTakenText, formatWriteOffGoodsText } from '../utils/export';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
+
+const copyReportText = async (text: string): Promise<boolean> => {
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(text);
+      } else if (typeof document !== 'undefined') {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const copied = document.execCommand('copy');
+        textarea.remove();
+        if (!copied) throw new Error('document.execCommand(copy) returned false');
+      } else {
+        throw new Error('Clipboard API is unavailable');
+      }
+    } else {
+      await Clipboard.setStringAsync(text);
+    }
+    return true;
+  } catch (error) {
+    console.warn('Не удалось скопировать отчёт в буфер обмена', error);
+    return false;
+  }
+};
 
 const buildReportText = (
   form: ShiftForm, calc: ReturnType<typeof calculateShift>, workerName: string,
@@ -32,7 +63,8 @@ const buildReportText = (
   customValues: Record<string, string>,
 ) => {
   const expensesText = form.expenses.filter(e => e.name.trim() || e.description.trim()).map(e => `${e.name}: ${e.description}`).join('\n');
-  const goodsText = goodsTaken.filter(g => g.workerName.trim() && g.goodsName.trim()).map(g => `${g.workerName}: ${g.goodsName} ×${g.quantity || '0'} = ${formatNum((parseInt(g.quantity) || 0) * (parseInt(g.price) || 0))} ₽`).join('\n');
+  const normalizedGoods = goodsTaken.filter(g => g.workerName.trim() && g.goodsName.trim()).map(g => ({ workerName: g.workerName, name: g.goodsName, quantity: parseInt(g.quantity) || 0, price: parseInt(g.price) || 0 }));
+  const goodsText = formatGoodsTakenText(normalizedGoods);
   const cashText = cashTaken.filter(c => c.workerName.trim() && c.amount.trim()).map(c => `${c.workerName}: ${formatNum(parseInt(c.amount) || 0)} ₽`).join('\n');
   const diffText = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недосдача: ${formatNum(calc.difference)} ₽` : `0 ₽ (сходится)`;
   const percentLabel = calc.dashTotal > 10000 ? '3%' : '2%';
@@ -46,7 +78,7 @@ const buildReportText = (
     .filter(Boolean)
     .join('\n');
 
-  let text = `Сдача смены\nСотрудник: ${workerName || '—'}\n---\nДэш: ${formatNum(calc.dashTotal)}\nНал: ${formatNum(parseFloat(form.dashCash) || 0)}\nКарта: ${formatNum(parseFloat(form.dashCashless) || 0)}\n---\nФакт: ${formatNum(calc.factTotal)}\nНал: ${formatNum(parseFloat(form.factCash) || 0)}\nКарта: ${formatNum(parseFloat(form.factCashless) || 0)}\nПереводы: ${transfers ? formatNum(parseInt(transfers)) : '0'} ₽\nУборщица: ${cleanerAmount ? formatNum(parseInt(cleanerAmount)) : '0'} ₽\n---\nВзято товарами:\n${goodsText || '—'}\nВзято деньгами:\n${cashText || '—'}\n---\nРасходы (старые):\n${expensesText || '—'}`;
+  let text = `Сдача смены\nСотрудник: ${workerName || '—'}\n---\nДэш: ${formatNum(calc.dashTotal)}\nНал: ${formatNum(parseFloat(form.dashCash) || 0)}\nКарта: ${formatNum(parseFloat(form.dashCashless) || 0)}\n---\nФакт: ${formatNum(calc.factTotal)}\nНал: ${formatNum(parseFloat(form.factCash) || 0)}\nКарта: ${formatNum(parseFloat(form.factCashless) || 0)}\nПереводы: ${transfers ? formatNum(parseInt(transfers)) : '0'} ₽\nУборщица: ${cleanerAmount ? formatNum(parseInt(cleanerAmount)) : '0'} ₽\n---\nВзято товарами:\n${goodsText}\nВзято деньгами:\n${cashText || '—'}\n---\nТовары для списания:\n${formatWriteOffGoodsText(normalizedGoods)}\n---\nРасходы (старые):\n${expensesText || '—'}`;
   if (isManager) text += `\n---\nШтраф: ${fineAmount ? formatNum(parseInt(fineAmount)) + ' ₽ — ' + (fineReason || 'Не указана') : 'Нет'}`;
   if (customText) text += `\n---\nДополнительно:\n${customText}`;
   text += `\n---\n${percentLabel}: ${formatNum(calc.twoPercent)}\n---\n${diffText}`;
@@ -210,6 +242,7 @@ export default function ShiftScreen() {
     };
     await saveDraft({}); await clearDraft();
     await saveReport(report);
+    await copyReportText(text);
     setTimeout(async () => {
       try { if (photoUri) await Sharing.shareAsync(photoUri, { mimeType: 'image/jpeg', dialogTitle: text }); else { const { Share } = require('react-native'); await Share.share({ message: text }); } } catch (e: any) {}
     }, 300);
