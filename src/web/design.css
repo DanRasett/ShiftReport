@@ -2415,7 +2415,7 @@ button.table-row:hover {
   }
 
   .page-heading h1 {
-    font-size: clamp(30px, 8vw, 36px);
+    font-size: clamp(28px, 7vw, 32px);
     line-height: 1.05;
   }
 
@@ -2573,6 +2573,74 @@ button.table-row:hover {
 
   .data-panel {
     overflow: visible;
+  }
+
+  .data-panel .table-tools {
+    padding: 14px;
+  }
+
+  .history-table {
+    min-width: 0;
+  }
+
+  .history-table .table-row:not(.table-head) {
+    padding: 14px 16px;
+  }
+
+  .history-table .table-row:not(.table-head) span:nth-child(2) {
+    font-size: 14px;
+  }
+
+  .inventory-head {
+    display: none;
+  }
+
+  .inventory-row {
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 14px;
+    padding: 14px 16px;
+    font-size: 12px;
+  }
+
+  .inventory-row strong {
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+
+  .inventory-row > span:first-of-type::before {
+    content: 'Система: ';
+    color: #555b55;
+  }
+
+  .inventory-row input {
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+    box-sizing: border-box;
+  }
+
+  .inventory-row > span:last-of-type {
+    grid-column: 1 / -1;
+  }
+
+  .inventory-differences-head,
+  .inventory-differences-list span {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .inventory-differences-list span {
+    min-height: 48px;
+  }
+
+  .inventory-footer {
+    padding: 14px 16px;
+  }
+
+  .inventory-footer button {
+    width: 100%;
   }
 
   .table-tools {
