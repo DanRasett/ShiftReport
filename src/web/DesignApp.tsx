@@ -250,6 +250,7 @@ function InnerPage({
   const [customQuantities, setCustomQuantities] = useState<Record<string, string>>({})
   const [customProductSelections, setCustomProductSelections] = useState<Record<string, string[]>>({})
   const [goodsTakenGroups, setGoodsTakenGroups] = useState<Record<string, GoodsTakenGroup[]>>({})
+  const [expandedCategories, setExpandedCategories] = useState<Set<number>>(new Set())
   const [openProductDropdown, setOpenProductDropdown] = useState<string | null>(null)
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
   const [selectedReport, setSelectedReport] = useState<SavedReport | null>(null)
@@ -333,6 +334,12 @@ function InnerPage({
       })
       return next
     })
+  }, [categories])
+
+  useEffect(() => {
+    if (window.matchMedia('(min-width: 761px)').matches) {
+      setExpandedCategories(new Set(categories.map((category) => category.id)))
+    }
   }, [categories])
 
   function updateGoodsGroup(categoryId: number, groupId: string, update: (group: GoodsTakenGroup) => GoodsTakenGroup) {
@@ -552,13 +559,20 @@ function InnerPage({
               const groups = goodsTakenGroups[String(category.id)] || []
 
               return (
-                <article className="panel form-section custom-form-section" key={category.id}>
+                <article className={`panel form-section custom-form-section ${expandedCategories.has(category.id) ? 'is-expanded' : 'is-collapsed'}`} key={category.id}>
                   <div className="section-content">
                     <div className="section-title">
-                      <h2>{category.title}</h2>
-                      <span>СВОЯ КАТЕГОРИЯ</span>
+                      <button type="button" className="category-toggle" onClick={() => setExpandedCategories((current) => {
+                        const next = new Set(current)
+                        if (next.has(category.id)) next.delete(category.id)
+                        else next.add(category.id)
+                        return next
+                      })} aria-expanded={expandedCategories.has(category.id)}>
+                        <h2>{category.title}</h2><span>{expandedCategories.has(category.id) ? 'СВЕРНУТЬ' : 'ОТКРЫТЬ'}</span>
+                      </button>
+                      <span className="category-kind">СВОЯ КАТЕГОРИЯ</span>
                     </div>
-                    <div className="custom-fields">
+                    {expandedCategories.has(category.id) && <div className="custom-fields">
                       {hasGoodsAssignment && employeeField && productField && (
                         <div className="goods-assignment">
                           <div className="assignment-intro">
@@ -739,7 +753,7 @@ function InnerPage({
                           {field.type === 'input' && <Field label={field.label} placeholder="Введите значение" value={customValues[field.id] || ''} onChange={(value) => setCustomValues((current) => ({ ...current, [field.id]: value }))} />}
                         </div>
                       ))}
-                    </div>
+                    </div>}
                   </div>
                 </article>
               )

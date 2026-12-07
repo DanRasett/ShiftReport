@@ -733,6 +733,26 @@ main {
   font-weight: 800;
 }
 
+.category-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  text-align: left;
+}
+
+.category-toggle h2 {
+  color: #e7eae5;
+  font: inherit;
+  font-size: 16px;
+}
+
+.category-kind {
+  flex-shrink: 0;
+}
+
 .section-title .connected {
   display: flex;
   align-items: center;
@@ -2099,6 +2119,7 @@ button.table-row:hover {
 
   .form-layout {
     grid-template-columns: 1fr;
+    gap: 10px;
   }
 
   .summary-panel {
@@ -2183,7 +2204,8 @@ button.table-row:hover {
   }
 
   .content {
-    padding: 34px 16px 48px;
+    padding: 24px 12px calc(80px + env(safe-area-inset-bottom));
+    overflow-x: hidden;
   }
 
   .page-heading {
@@ -2192,7 +2214,8 @@ button.table-row:hover {
   }
 
   .page-heading h1 {
-    font-size: 36px;
+    font-size: clamp(30px, 8vw, 36px);
+    line-height: 1.05;
   }
 
   .page-heading > div > p:last-child {
@@ -2246,7 +2269,8 @@ button.table-row:hover {
   }
 
   .panel {
-    padding: 20px 16px;
+    padding: 16px 12px;
+    min-width: 0;
   }
 
   .panel-header {
@@ -2304,8 +2328,7 @@ button.table-row:hover {
   }
 
   .form-section {
-    grid-template-columns: 24px minmax(0, 1fr);
-    gap: 8px;
+    display: block;
   }
 
   .two-columns,
@@ -2348,17 +2371,49 @@ button.table-row:hover {
   }
 
   .data-panel {
-    overflow-x: auto;
+    overflow: visible;
   }
 
   .table-tools {
-    position: sticky;
-    left: 0;
-    width: calc(100vw - 32px);
+    position: static;
+    width: 100%;
+    display: grid;
+    gap: 10px;
+  }
+
+  .table-tools .search-box,
+  .table-tools input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .table-tools .segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .table-tools .segmented button {
+    min-height: 44px;
+    white-space: normal;
   }
 
   .pagination {
-    min-width: 650px;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-top: 16px;
+  }
+
+  .pagination > span {
+    width: 100%;
+  }
+
+  .pagination > div {
+    max-width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
   }
 
   .payroll-summary {
@@ -2376,7 +2431,9 @@ button.table-row:hover {
   }
 
   .inventory-footer {
-    min-width: 650px;
+    min-width: 0;
+    display: grid;
+    gap: 12px;
   }
 
   .team-toolbar {
@@ -2408,6 +2465,215 @@ button.table-row:hover {
 
   .category-count {
     display: none;
+  }
+
+  .history-table {
+    display: block;
+  }
+
+  .history-table .table-head {
+    display: none;
+  }
+
+  .history-table .table-row:not(.table-head) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px 12px;
+    width: 100%;
+    min-height: 0;
+    padding: 15px 4px;
+    text-align: left;
+  }
+
+  .history-table .table-row:not(.table-head) span:nth-child(1) {
+    grid-column: 1;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .history-table .table-row:not(.table-head) span:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .history-table .table-row:not(.table-head) span:nth-child(3),
+  .history-table .table-row:not(.table-head) span:nth-child(4),
+  .history-table .table-row:not(.table-head) span:nth-child(5) {
+    grid-column: 1;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .history-table .table-row:not(.table-head) span:nth-child(4) {
+    color: var(--lime);
+  }
+
+  .history-table .table-row:not(.table-head) span:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+    font-size: 20px;
+  }
+
+  .form-section,
+  .settings-layout,
+  .category-card,
+  .builder-options,
+  .category-builder {
+    min-width: 0;
+  }
+
+  .form-section .section-content,
+  .form-section .fields,
+  .form-section .field,
+  .form-section .field-total {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .form-section .field input,
+  .form-section .field select {
+    min-height: 52px;
+    height: 52px;
+    padding: 0 14px;
+    font-size: 16px;
+  }
+
+  .form-section .field > span {
+    font-size: 12px;
+  }
+
+  .form-section input,
+  .form-section select,
+  .category-builder input,
+  .category-builder select,
+  .custom-form-section input,
+  .custom-form-section select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .wide-action,
+  .primary-action,
+  .builder-actions button {
+    min-height: 48px;
+  }
+
+  .inner-heading {
+    margin-bottom: 18px;
+  }
+
+  .form-stack {
+    gap: 8px;
+  }
+
+  .form-section {
+    padding: 14px 12px;
+  }
+
+  .form-stack {
+    gap: 10px;
+  }
+
+  .form-section .section-content {
+    min-width: 0;
+  }
+
+  .form-section .section-title {
+    gap: 8px;
+  }
+
+  .goods-assignment-row {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .assignment-row-head {
+    align-items: flex-start;
+  }
+
+  .goods-assignment-row .field,
+  .goods-assignment-row .custom-field,
+  .goods-assignment-row .product-dropdown-field {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .product-dropdown-trigger {
+    min-height: 46px;
+    font-size: 14px;
+  }
+
+  .custom-quantity-row {
+    grid-template-columns: minmax(0, 1fr) 74px;
+    min-height: 42px;
+  }
+
+  .add-assignment,
+  .remove-assignment {
+    min-height: 40px;
+    padding: 9px 11px;
+  }
+
+  .summary-panel {
+    margin-top: 2px;
+  }
+
+  .section-title {
+    margin-bottom: 12px;
+  }
+
+  .section-title h2,
+  .category-toggle h2,
+  .summary-panel h2 {
+    font-size: 15px;
+  }
+
+  .section-title > span,
+  .category-kind {
+    font-size: 7px;
+  }
+
+  .field input,
+  .field select {
+    height: 46px;
+    font-size: 16px;
+  }
+
+  .field > span {
+    font-size: 10px;
+  }
+
+  .custom-form-section.is-collapsed .section-title {
+    margin-bottom: 0;
+  }
+
+  .custom-form-section.is-collapsed .category-kind {
+    display: none;
+  }
+
+  .custom-form-section .category-toggle {
+    min-height: 42px;
+  }
+
+  .summary-panel {
+    padding: 16px 12px;
+  }
+
+  .summary-lines > div {
+    padding: 11px 0;
+  }
+
+  .summary-total {
+    margin: 8px -12px 0;
+    padding: 17px 12px;
+  }
+
+  .summary-total strong {
+    font-size: 21px;
   }
 }
 
