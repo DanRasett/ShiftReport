@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
-  Alert, Image, ActionSheetIOS, Platform,
+  Alert, Image, ActionSheetIOS, Platform, Share,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -247,7 +247,16 @@ export default function ShiftScreen() {
       await copyReportText(text);
       try {
         if (photoUri) await Sharing.shareAsync(photoUri, { mimeType: 'image/jpeg', dialogTitle: text });
-        else { const { Share } = require('react-native'); await Share.share({ message: text }); }
+        else if (Platform.OS === 'web') {
+          const webNavigator = typeof navigator !== 'undefined'
+            ? navigator as Navigator & { share?: (data: { title: string; text: string }) => Promise<void> }
+            : null;
+          if (webNavigator?.share) {
+            await webNavigator.share({ title: 'Отчёт о смене', text });
+          }
+        } else {
+          await Share.share({ message: text });
+        }
       } catch (shareError) {
         console.warn('Меню отправки закрыто или недоступно', shareError);
       }
