@@ -226,32 +226,42 @@ export default function ShiftScreen() {
   const handleShare = async () => {
     if (!form.factCash && !form.factCashless) { Alert.alert('Ошибка', 'Заполните Факт'); return; }
     setSending(true); setAutoRefresh(false);
-    const text = buildReportText(form, calc, workerName, goodsTaken, cashTaken, fineAmount, fineReason, isManager(), cleanerAmount, form.transfers || '', customItems, customValues);
-    const fe = form.expenses.filter(e => e.name.trim() || e.description.trim());
-    const rid = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-    const report: SavedReport = {
-      id: String(rid), date: new Date().toISOString(), workerName,
-      dashTotal: calc.dashTotal, dashCash: parseFloat(form.dashCash) || 0, dashCashless: parseFloat(form.dashCashless) || 0,
-      factTotal: calc.factTotal, factCash: parseFloat(form.factCash) || 0, factCashless: parseFloat(form.factCashless) || 0,
-      expenses: fe.map(e => ({ name: e.name, description: e.description })), twoPercent: calc.twoPercent, difference: calc.difference,
-      photoBase64: photoBase64 || undefined,
-      goodsTaken: goodsTaken.filter(g => g.workerName.trim() && g.goodsName.trim()).map(g => ({ workerName: g.workerName, name: g.goodsName, quantity: parseInt(g.quantity) || 0, price: parseInt(g.price) || 0 })),
-      cashTakenItems: cashTaken.filter(c => c.workerName.trim() && c.amount.trim()).map(c => ({ workerName: c.workerName, amount: parseInt(c.amount) || 0 })),
-      cleanerAmount: parseInt(cleanerAmount) || 0,
-      transfers: parseInt(form.transfers) || 0,
-      fine: isManager() && parseInt(fineAmount) > 0 ? { amount: parseInt(fineAmount), reason: fineReason || 'Не указана' } : undefined,
-    };
-    await saveDraft({}); await clearDraft();
-    await saveReport(report);
-    await copyReportText(text);
-    setTimeout(async () => {
-      try { if (photoUri) await Sharing.shareAsync(photoUri, { mimeType: 'image/jpeg', dialogTitle: text }); else { const { Share } = require('react-native'); await Share.share({ message: text }); } } catch (e: any) {}
-    }, 300);
-    setForm({ dashCash: '', dashCashless: '', factCash: '', factCashless: '', transfers: '', expenses: [{ id: String(Date.now()), name: '', description: '' }] });
-    setPhotoUri(null); setPhotoBase64(null); setGoodsTaken([{ workerName: '', goodsName: '', quantity: '', price: '' }]); setCashTaken([{ workerName: '', amount: '' }]);
-    setCleanerAmount(''); setFineAmount(''); setFineReason(''); setSending(false);
-    setCustomValues({});
-    setTimeout(() => { setAutoRefresh(true); fetchAllData(); }, 2000);
+    try {
+      const text = buildReportText(form, calc, workerName, goodsTaken, cashTaken, fineAmount, fineReason, isManager(), cleanerAmount, form.transfers || '', customItems, customValues);
+      const fe = form.expenses.filter(e => e.name.trim() || e.description.trim());
+      const rid = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+      const report: SavedReport = {
+        id: String(rid), date: new Date().toISOString(), workerName,
+        dashTotal: calc.dashTotal, dashCash: parseFloat(form.dashCash) || 0, dashCashless: parseFloat(form.dashCashless) || 0,
+        factTotal: calc.factTotal, factCash: parseFloat(form.factCash) || 0, factCashless: parseFloat(form.factCashless) || 0,
+        expenses: fe.map(e => ({ name: e.name, description: e.description })), twoPercent: calc.twoPercent, difference: calc.difference,
+        photoBase64: photoBase64 || undefined,
+        goodsTaken: goodsTaken.filter(g => g.workerName.trim() && g.goodsName.trim()).map(g => ({ workerName: g.workerName, name: g.goodsName, quantity: parseInt(g.quantity) || 0, price: parseInt(g.price) || 0 })),
+        cashTakenItems: cashTaken.filter(c => c.workerName.trim() && c.amount.trim()).map(c => ({ workerName: c.workerName, amount: parseInt(c.amount) || 0 })),
+        cleanerAmount: parseInt(cleanerAmount) || 0,
+        transfers: parseInt(form.transfers) || 0,
+        fine: isManager() && parseInt(fineAmount) > 0 ? { amount: parseInt(fineAmount), reason: fineReason || 'Не указана' } : undefined,
+      };
+      await saveReport(report);
+      await saveDraft({}); await clearDraft();
+      await copyReportText(text);
+      try {
+        if (photoUri) await Sharing.shareAsync(photoUri, { mimeType: 'image/jpeg', dialogTitle: text });
+        else { const { Share } = require('react-native'); await Share.share({ message: text }); }
+      } catch (shareError) {
+        console.warn('Меню отправки закрыто или недоступно', shareError);
+      }
+      setForm({ dashCash: '', dashCashless: '', factCash: '', factCashless: '', transfers: '', expenses: [{ id: String(Date.now()), name: '', description: '' }] });
+      setPhotoUri(null); setPhotoBase64(null); setGoodsTaken([{ workerName: '', goodsName: '', quantity: '', price: '' }]); setCashTaken([{ workerName: '', amount: '' }]);
+      setCleanerAmount(''); setFineAmount(''); setFineReason(''); setCustomValues({});
+      setTimeout(() => { setAutoRefresh(true); fetchAllData(); }, 2000);
+    } catch (error: any) {
+      Alert.alert('Не удалось отправить отчёт', 'Проверьте подключение к интернету и повторите попытку.');
+      console.warn('Ошибка отправки отчёта', error);
+      setAutoRefresh(true);
+    } finally {
+      setSending(false);
+    }
   };
 
   const diffLabel = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недостача: ${formatNum(calc.difference)} ₽` : 'Ровно';

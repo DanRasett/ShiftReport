@@ -28,7 +28,8 @@ export const saveReport = async (report: SavedReport): Promise<void> => {
       cleaner_amount: report.cleanerAmount || 0, fine: report.fine || null,
     }, 'id');
   } catch (e: any) {
-    console.log('Save to Supabase failed, saved locally');
+    console.log('Save to Supabase failed:', e?.message || e);
+    throw e;
   }
 };
 

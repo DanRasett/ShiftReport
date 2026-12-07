@@ -18,7 +18,7 @@ export default function PickerModal({ visible, title, items, onSelect, onClose }
   const filtered = items.filter((i) => i.label.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Animated.View entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)} style={styles.card}>
           <Text style={styles.title}>{title}</Text>

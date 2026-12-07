@@ -77,7 +77,7 @@ export const supabase = {
       return readResponse(response);
     } catch (error: any) {
       console.log('Supabase insert error:', error?.message || error);
-      return null;
+      throw error;
     }
   },
 
@@ -93,7 +93,7 @@ export const supabase = {
       return readResponse(response);
     } catch (error: any) {
       console.log('Supabase upsert error:', error?.message || error);
-      return null;
+      throw error;
     }
   },
 
@@ -108,7 +108,7 @@ export const supabase = {
       return readResponse(response);
     } catch (error: any) {
       console.log('Supabase update error:', error?.message || error);
-      return null;
+      throw error;
     }
   },
 
