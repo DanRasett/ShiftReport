@@ -13,9 +13,22 @@ export interface ShiftSettings {
   showCleaner: boolean;
 }
 
+export type CustomShiftTool = 'employee' | 'product' | 'input';
+
+export interface CustomShiftField {
+  id: string;
+  type: CustomShiftTool;
+  label: string;
+  multiple?: boolean;
+  defaultQuantity?: number;
+  products?: { id: string; title: string; quantity: number }[];
+}
+
 export interface CustomShiftItem {
   id: string;
   label: string;
+  tools?: CustomShiftTool[];
+  fields?: CustomShiftField[];
 }
 
 const CUSTOM_SHIFT_ITEMS_KEY = '@custom_shift_items';
@@ -55,6 +68,16 @@ export const saveSettings = async (settings: ShiftSettings): Promise<void> => {
 
 export const getCustomShiftItems = async (): Promise<CustomShiftItem[]> => {
   try {
+    const data = await supabase.select('settings', 'select=custom_shift_items&id=eq.1');
+    const remoteItems = data?.[0]?.custom_shift_items;
+    if (Array.isArray(remoteItems)) {
+      const items = remoteItems.filter((item): item is CustomShiftItem => Boolean(item?.id && item?.label));
+      await AsyncStorage.setItem(CUSTOM_SHIFT_ITEMS_KEY, JSON.stringify(items));
+      return items;
+    }
+  } catch {}
+
+  try {
     const saved = await AsyncStorage.getItem(CUSTOM_SHIFT_ITEMS_KEY);
     if (!saved) return [];
     const parsed = JSON.parse(saved);
@@ -66,6 +89,23 @@ export const getCustomShiftItems = async (): Promise<CustomShiftItem[]> => {
   }
 };
 
+export const getCustomShiftFields = (item: CustomShiftItem): CustomShiftField[] => {
+  if (item.fields?.length) return item.fields;
+
+  const legacyTools: CustomShiftTool[] = item.tools?.length ? item.tools : ['input'];
+  return legacyTools.map((type, index) => ({
+    id: `${item.id}-${type}-${index}`,
+    type,
+    label: type === 'employee' ? 'Сотрудник' : type === 'product' ? 'Товар' : 'Поле ввода',
+    multiple: type === 'product' ? true : undefined,
+    defaultQuantity: type === 'product' ? 1 : undefined,
+  }));
+};
+
 export const saveCustomShiftItems = async (items: CustomShiftItem[]): Promise<void> => {
   await AsyncStorage.setItem(CUSTOM_SHIFT_ITEMS_KEY, JSON.stringify(items));
+  await supabase.update('settings', 'id=eq.1', {
+    custom_shift_items: items,
+    updated_at: new Date().toISOString(),
+  });
 };

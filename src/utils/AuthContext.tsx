@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   Modal, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
 } from 'react-native';
-import { loginToSmartShell, logoutFromSmartShell, getDetailedWorkers, getUserRole, getGoodsLogs } from './smartshell';
+import { loginToSmartShell, logoutFromSmartShell, getDetailedWorkers, getUserRole, getGoodsLogs, getCurrentWorker } from './smartshell';
 import { getCredentials, saveCredentials, removeCredentials, syncWorkersToSupabase, getHistory } from './storage';
 import { COLORS } from '../theme';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
@@ -13,10 +13,11 @@ interface AuthContextType {
   showLoginModal: () => void;
   logout: () => Promise<void>;
   userRoles: string[];
+  currentUserName: string;
 }
 
 const AuthContext = createContext<AuthContextType>({
-  isLoggedIn: false, showLoginModal: () => {}, logout: async () => {}, userRoles: [],
+  isLoggedIn: false, showLoginModal: () => {}, logout: async () => {}, userRoles: [], currentUserName: '',
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -37,6 +38,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [userRoles, setUserRoles] = useState<string[]>([]);
+  const [currentUserName, setCurrentUserName] = useState('');
   const [statsLoading, setStatsLoading] = useState(false);
   const [loginStats, setLoginStats] = useState<{
     totalShifts: number;
@@ -57,6 +59,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         syncWorkersFromShell();
         const roles = await getUserRole();
         setUserRoles(roles);
+        setCurrentUserName((await getCurrentWorker()) || '');
       } else {
         setShowLogin(true);
       }
@@ -128,6 +131,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await saveCredentials(normalizedLogin, tempPassword);
       const roles = await getUserRole();
       setUserRoles(roles);
+      setCurrentUserName((await getCurrentWorker()) || '');
       setIsLoggedIn(true);
       setShowLogin(false);
       setTempLogin('');
@@ -148,11 +152,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try { await logoutFromSmartShell(); await removeCredentials(); } catch (e) {}
-    setIsLoggedIn(false); setUserRoles([]); setShowLogin(true);
+    setIsLoggedIn(false); setUserRoles([]); setCurrentUserName(''); setShowLogin(true);
   };
 
   return (
-    <AuthContext.Provider value={{ isLoggedIn, showLoginModal, logout, userRoles }}>
+    <AuthContext.Provider value={{ isLoggedIn, showLoginModal, logout, userRoles, currentUserName }}>
       {children}
 
       {/* Модальное окно входа */}

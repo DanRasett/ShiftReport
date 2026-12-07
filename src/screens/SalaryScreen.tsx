@@ -12,6 +12,7 @@ import { exportSalaryToExcel } from '../utils/export';
 import { COLORS } from '../theme';
 import Animated from 'react-native-reanimated';
 import { screenEntrance, useScreenMotion, useScreenMotionKey } from '../utils/screenMotion';
+import DesignHeader from '../components/DesignHeader';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
 
@@ -220,10 +221,10 @@ export default function SalaryScreen() {
   if (!isManagerOrOwner()) return <Animated.View entering={screenEntrance(0)} style={[styles.container, screenMotionStyle]}><View style={styles.lockedCard}><Text style={styles.lockedIcon}>🔒</Text><Text style={styles.lockedTitle}>Доступ ограничен</Text></View></Animated.View>;
 
   return (
-    <Animated.ScrollView key={screenMotionKey} style={[styles.container, screenMotionStyle]}>
-      <Animated.Text entering={screenEntrance(0)} style={styles.title}>Расчёт зарплаты</Animated.Text>
-      <Animated.View entering={screenEntrance(70)} style={styles.card}>
-        <Text style={styles.cardTitle}>Период</Text>
+    <Animated.ScrollView key={screenMotionKey} style={[styles.container, screenMotionStyle]} contentContainerStyle={styles.content}>
+      <Animated.View entering={screenEntrance(0)}><DesignHeader eyebrow="РАСЧЁТЫ" title="Зарплата" subtitle="Начисления сотрудникам за выбранный период." /></Animated.View>
+      <Animated.View entering={screenEntrance(70)} style={styles.filterBar}>
+        <Text style={styles.filterTitle}>ПЕРИОД</Text>
         <View style={styles.dateRow}>
           <View style={styles.dateField}><Text style={styles.label}>С (ДД.ММ.ГГГГ)</Text><TextInput style={styles.input} placeholder="01.05.2025" placeholderTextColor={COLORS.textDim} value={fromDate} onChangeText={setFromDate} keyboardType="numeric" /></View>
           <View style={styles.dateField}><Text style={styles.label}>По (ДД.ММ.ГГГГ)</Text><TextInput style={styles.input} placeholder="10.05.2025" placeholderTextColor={COLORS.textDim} value={toDate} onChangeText={setToDate} keyboardType="numeric" /></View>
@@ -235,6 +236,7 @@ export default function SalaryScreen() {
         <>
           {Object.entries(salaryData).map(([worker, data], index) => (
             <Animated.View key={worker} entering={screenEntrance(140 + index * 45)} style={styles.workerCard}>
+              <View style={styles.workerTop}><Text style={styles.workerInitials}>{worker.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</Text><Text style={styles.workerRole}>ОПЕРАТОР</Text></View>
               <Text style={styles.workerName}>{worker}</Text>
               <Text style={styles.shiftCount}>Смен: {data.shifts.length}</Text>
 
@@ -408,11 +410,14 @@ export default function SalaryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg, padding: 16 },
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  content: { paddingHorizontal: 20, paddingBottom: 48 },
   center: { flex: 1, backgroundColor: COLORS.bg, justifyContent: 'center', alignItems: 'center' },
   loadingText: { color: COLORS.textDim, fontSize: 14, marginTop: 12 },
   title: { color: COLORS.text, fontSize: 22, fontWeight: '700', marginBottom: 16 },
   card: { backgroundColor: COLORS.card, borderRadius: 0, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: COLORS.border },
+  filterBar: { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border, padding: 18, marginBottom: 14 },
+  filterTitle: { color: COLORS.textDim, fontSize: 8, fontWeight: '800', letterSpacing: 1, marginBottom: 10 },
   cardTitle: { color: COLORS.text, fontSize: 16, fontWeight: '600', marginBottom: 12 },
   dateRow: { flexDirection: 'row', gap: 12, marginBottom: 12 },
   dateField: { flex: 1 },
@@ -420,7 +425,10 @@ const styles = StyleSheet.create({
   input: { backgroundColor: COLORS.inputBg, borderRadius: 0, padding: 12, color: COLORS.text, fontSize: 16, borderWidth: 1, borderColor: COLORS.border },
   calcBtn: { backgroundColor: COLORS.green, borderRadius: 0, padding: 14, alignItems: 'center' },
   calcBtnText: { color: COLORS.bg, fontSize: 15, fontWeight: '800' },
-  workerCard: { backgroundColor: COLORS.card, borderRadius: 0, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: COLORS.border },
+  workerCard: { backgroundColor: COLORS.card, borderRadius: 0, padding: 20, marginBottom: 12, borderWidth: 1, borderColor: COLORS.border },
+  workerTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
+  workerInitials: { width: 35, height: 35, backgroundColor: '#252a25', color: '#aeb4ac', fontSize: 10, fontWeight: '900', textAlign: 'center', textAlignVertical: 'center' },
+  workerRole: { color: COLORS.textDim, fontSize: 8, fontWeight: '800', letterSpacing: 1 },
   workerName: { color: COLORS.text, fontSize: 18, fontWeight: '700', marginBottom: 4 },
   shiftCount: { color: COLORS.textDim, fontSize: 13, marginBottom: 8 },
   shiftsBlock: { marginBottom: 8 },

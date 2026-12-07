@@ -1,12 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SavedReport, FineRecord } from '../types';
+import { SavedReport, FineRecord, GoodItem } from '../types';
 import { supabase } from './supabase';
 
 const CREDENTIALS_KEY = '@smartshell_credentials';
 const DRAFT_KEY = '@shift_draft';
 const GOODS_DRAFT_KEY = '@goods_draft';
-const SUPABASE_URL = 'https://glilovtznlhiskipkrkk.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdsaWxvdnR6bmxoaXNraXBrcmtrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgzOTE0NjksImV4cCI6MjA5Mzk2NzQ2OX0.5JbTDMdq7wRoNPK54DD7j7KwWaZtJjGlWm1aD_xe_co';
 
 
 // ============================================================
@@ -20,14 +18,15 @@ export const saveReport = async (report: SavedReport): Promise<void> => {
 
   // Пробуем сохранить в Supabase
   try {
-    await supabase.insert('reports', {
+    await supabase.upsert('reports', {
       id: Number(report.id), date: report.date, worker_name: report.workerName || '',
       dash_total: report.dashTotal, dash_cash: report.dashCash, dash_cashless: report.dashCashless,
       fact_total: report.factTotal, fact_cash: report.factCash, fact_cashless: report.factCashless,
       two_percent: report.twoPercent, difference: report.difference, expenses: report.expenses || [],
       goods_taken: report.goodsTaken || [], cash_taken_items: report.cashTakenItems || [],
+      custom_values: report.customValues || {},
       cleaner_amount: report.cleanerAmount || 0, fine: report.fine || null,
-    });
+    }, 'id');
   } catch (e: any) {
     console.log('Save to Supabase failed, saved locally');
   }
@@ -64,7 +63,7 @@ const mapRowToReport = (row: any): SavedReport => ({
   dashTotal: Number(row.dash_total) || 0, dashCash: Number(row.dash_cash) || 0, dashCashless: Number(row.dash_cashless) || 0,
   factTotal: Number(row.fact_total) || 0, factCash: Number(row.fact_cash) || 0, factCashless: Number(row.fact_cashless) || 0, transfers: Number(row.transfers) || 0,
   twoPercent: Number(row.two_percent) || 0, difference: Number(row.difference) || 0,
-  expenses: row.expenses || [], goodsTaken: row.goods_taken || [],
+  expenses: row.expenses || [], goodsTaken: row.goods_taken || [], customValues: row.custom_values || {},
   cashTakenItems: row.cash_taken_items || [], cleanerAmount: row.cleaner_amount || 0,
   fine: row.fine || undefined, photoBase64: undefined,
   salaryPaid: row.salary_paid || false,
@@ -194,6 +193,39 @@ export const clearGoodsDraft = async (): Promise<void> => {
   await AsyncStorage.removeItem(GOODS_DRAFT_KEY);
 };
 
+// Инвентаризации
+// ============================================================
+const INVENTORY_CACHE_KEY = '@inventory_latest';
+
+export const saveInventoryCheck = async (items: GoodItem[]): Promise<void> => {
+  const snapshot = items.map((item) => ({
+    id: item.id,
+    name: item.name,
+    shellQuantity: item.shellQuantity,
+    factQuantity: item.factQuantity,
+  }));
+  await AsyncStorage.setItem(INVENTORY_CACHE_KEY, JSON.stringify(snapshot));
+  await supabase.insert('inventory_checks', { id: Date.now(), items: snapshot });
+};
+
+export const getLatestInventoryCheck = async (): Promise<GoodItem[] | null> => {
+  try {
+    const data = await supabase.select('inventory_checks', 'select=items&order=checked_at.desc&limit=1');
+    if (Array.isArray(data) && Array.isArray(data[0]?.items)) {
+      const items = data[0].items as GoodItem[];
+      await AsyncStorage.setItem(INVENTORY_CACHE_KEY, JSON.stringify(items));
+      return items;
+    }
+  } catch {}
+
+  try {
+    const cached = await AsyncStorage.getItem(INVENTORY_CACHE_KEY);
+    return cached ? JSON.parse(cached) : null;
+  } catch {
+    return null;
+  }
+};
+
 // Обновить отчёт
 export const updateReport = async (reportId: string, data: any): Promise<void> => {
   await supabase.update('reports', `id=eq.${reportId}`, {
@@ -212,30 +244,9 @@ export const getReportById = async (reportId: string): Promise<SavedReport | nul
 // Удалить отчёт
 export const deleteReport = async (reportId: string): Promise<void> => {
   try {
-    console.log('DELETE запрос для отчёта:', reportId);
-    const url = `${SUPABASE_URL}/rest/v1/reports?id=eq.${reportId}`;
-    console.log('URL:', url);
-    
-    const res = await fetch(url, {
-      method: 'DELETE',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': 'application/json',
-      },
-    });
-    
-    console.log('Статус ответа:', res.status);
-    
-    if (!res.ok) {
-      const text = await res.text();
-      console.log('Ошибка удаления:', text);
-      throw new Error(text);
-    }
-    
-    console.log('Отчёт успешно удалён');
+    await supabase.remove('reports', `id=eq.${encodeURIComponent(reportId)}`);
   } catch (e: any) {
-    console.log('Исключение при удалении:', e.message);
+    console.log('Ошибка удаления отчёта:', e?.message || e);
     throw e;
   }
 };

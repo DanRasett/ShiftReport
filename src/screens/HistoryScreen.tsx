@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, Platform } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, Platform, TextInput } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { SavedReport } from '../types';
@@ -9,6 +9,7 @@ import { useAuth } from '../utils/AuthContext';
 import { COLORS } from '../theme';
 import Animated from 'react-native-reanimated';
 import { screenEntrance, useScreenMotion, useScreenMotionKey } from '../utils/screenMotion';
+import DesignHeader from '../components/DesignHeader';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
 const formatDate = (iso: string) => {
@@ -25,6 +26,8 @@ export default function HistoryScreen() {
   const screenMotionKey = useScreenMotionKey();
   const [reports, setReports] = useState<SavedReport[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [onlyDifferences, setOnlyDifferences] = useState(false);
   const { userRoles } = useAuth();
   const navigation = useNavigation<any>();
 
@@ -111,6 +114,11 @@ export default function HistoryScreen() {
   const toggleExpand = (id: string) => {
     setExpandedId(expandedId === id ? null : id);
   };
+
+  const filteredReports = reports.filter((report) => {
+    const matchesQuery = !query.trim() || (report.workerName || '').toLowerCase().includes(query.trim().toLowerCase());
+    return matchesQuery && (!onlyDifferences || report.difference !== 0);
+  });
 
   const renderReport = ({ item }: { item: SavedReport }) => {
     const isExpanded = expandedId === item.id;
@@ -209,7 +217,7 @@ export default function HistoryScreen() {
                   style={[styles.exportBtn, { borderColor: COLORS.yellow }]}
                   onPress={() => navigation.navigate('EditReport', { reportId: item.id })}
                 >
-                  <Text style={[styles.exportBtnText, { color: COLORS.yellow }]}>✏️ Изменить</Text>
+                  <Text style={[styles.exportBtnText, { color: COLORS.yellow }]}>Изменить</Text>
                 </TouchableOpacity>
               )}
               {deletable && (
@@ -220,7 +228,7 @@ export default function HistoryScreen() {
                     handleDelete(item);
                   }}
                 >
-                  <Text style={[styles.exportBtnText, { color: COLORS.red }]}>🗑️ Удалить</Text>
+                  <Text style={[styles.exportBtnText, { color: COLORS.red }]}>Удалить</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -232,24 +240,30 @@ export default function HistoryScreen() {
 
   return (
     <Animated.View key={screenMotionKey} style={[styles.container, screenMotionStyle]}>
-      <Animated.View entering={screenEntrance(0)} style={styles.topBar}>
-        <Text style={styles.countText}>Всего: {reports.length} смен</Text>
-        <TouchableOpacity style={styles.topExportBtn} onPress={handleExport}>
-          <Text style={styles.topExportBtnText}>📥 Excel</Text>
-        </TouchableOpacity>
+      <Animated.View entering={screenEntrance(0)} style={styles.pageContent}>
+        <DesignHeader eyebrow="АРХИВ" title="История смен" subtitle="Все закрытые смены, расхождения и комментарии." action={<TouchableOpacity style={styles.topExportBtn} onPress={handleExport}><Text style={styles.topExportBtnText}>Выгрузить Excel</Text></TouchableOpacity>} />
+        <View style={styles.toolbar}>
+          <View style={styles.searchBox}><Text style={styles.searchIcon}>⌕</Text><TextInput value={query} onChangeText={setQuery} style={styles.searchInput} placeholder="Поиск по сотруднику" placeholderTextColor={COLORS.textDim} /></View>
+          <View style={styles.segmented}>
+            <TouchableOpacity style={[styles.segment, !onlyDifferences && styles.segmentActive]} onPress={() => setOnlyDifferences(false)}><Text style={[styles.segmentText, !onlyDifferences && styles.segmentTextActive]}>Все</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.segment, onlyDifferences && styles.segmentActive]} onPress={() => setOnlyDifferences(true)}><Text style={[styles.segmentText, onlyDifferences && styles.segmentTextActive]}>С расхождением</Text></TouchableOpacity>
+          </View>
+        </View>
+        <View style={styles.tableHead}><Text style={styles.tableHeadDate}>ДАТА / ВРЕМЯ</Text><Text style={styles.tableHeadWorker}>СОТРУДНИК</Text><Text style={styles.tableHeadNumber}>ВЫРУЧКА</Text><Text style={styles.tableHeadNumber}>РАСХОЖДЕНИЕ</Text><Text style={styles.tableHeadAction}>СТАТУС</Text></View>
+        <Text style={styles.countText}>Показано {filteredReports.length} из {reports.length} смен</Text>
       </Animated.View>
 
-      {reports.length === 0 ? (
+      {filteredReports.length === 0 ? (
         <Animated.View entering={screenEntrance(70)} style={styles.empty}>
-          <Text style={styles.emptyText}>Нет сохранённых отчётов</Text>
+          <Text style={styles.emptyText}>{reports.length === 0 ? 'Нет сохранённых отчётов' : 'По фильтру ничего не найдено'}</Text>
         </Animated.View>
       ) : (
         <Animated.View entering={screenEntrance(70)} style={{ flex: 1 }}>
           <FlatList
-            data={reports}
+            data={filteredReports}
             keyExtractor={(item) => item.id}
             renderItem={renderReport}
-            contentContainerStyle={{ padding: 16 }}
+            contentContainerStyle={styles.listContent}
           />
         </Animated.View>
       )}
@@ -259,6 +273,7 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
+  pageContent: { paddingHorizontal: 20 },
   topBar: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: 16, paddingVertical: 10, backgroundColor: COLORS.card,
@@ -267,6 +282,21 @@ const styles = StyleSheet.create({
   countText: { color: COLORS.textDim, fontSize: 13 },
   topExportBtn: { backgroundColor: COLORS.green, borderRadius: 0, paddingVertical: 6, paddingHorizontal: 14 },
   topExportBtnText: { color: COLORS.bg, fontSize: 13, fontWeight: '800' },
+  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card, marginBottom: 12 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', flex: 1, minHeight: 40, borderWidth: 1, borderColor: COLORS.borderStrong, backgroundColor: COLORS.inputBg },
+  searchIcon: { color: COLORS.textDim, fontSize: 18, paddingHorizontal: 10 },
+  searchInput: { flex: 1, minHeight: 40, color: COLORS.text, fontSize: 13, paddingHorizontal: 8 },
+  segmented: { flexDirection: 'row', padding: 3, backgroundColor: COLORS.bg },
+  segment: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 10 },
+  segmentActive: { backgroundColor: '#242a20' },
+  segmentText: { color: COLORS.textDim, fontSize: 10, fontWeight: '700' },
+  segmentTextActive: { color: COLORS.green },
+  tableHead: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.cardElevated, paddingHorizontal: 18, paddingVertical: 12 },
+  tableHeadDate: { width: 105, color: COLORS.textDim, fontSize: 8, fontWeight: '800', letterSpacing: 0.8 },
+  tableHeadWorker: { flex: 1, color: COLORS.textDim, fontSize: 8, fontWeight: '800', letterSpacing: 0.8 },
+  tableHeadNumber: { width: 105, color: COLORS.textDim, fontSize: 8, fontWeight: '800', letterSpacing: 0.8, textAlign: 'right' },
+  tableHeadAction: { width: 65, color: COLORS.textDim, fontSize: 8, fontWeight: '800', letterSpacing: 0.8, textAlign: 'right' },
+  listContent: { paddingHorizontal: 20, paddingBottom: 28 },
   reportCard: {
     backgroundColor: COLORS.card, borderRadius: 0, padding: 14,
     marginBottom: 8, borderWidth: 1, borderColor: COLORS.border,

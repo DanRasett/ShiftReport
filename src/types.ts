@@ -11,6 +11,7 @@ export interface SavedReport {
   twoPercent: number; difference: number;
   photoBase64?: string;
   goodsTaken?: GoodItemTaken[];
+  customValues?: Record<string, string>;
   cashTaken?: number;
   cashTakenItems?: CashTakenItem[];
   cleanerAmount?: number;

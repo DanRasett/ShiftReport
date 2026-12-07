@@ -6,10 +6,9 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as Sharing from 'expo-sharing';
-import { supabase } from '../utils/supabase';
 import { ShiftForm, SavedReport, FineRecord } from '../types';
 import { calculateShift } from '../utils/calculations';
-import { saveDraft, getDraft, clearDraft, getWorkersFromSupabase, saveFine, getUnpaidFines } from '../utils/storage';
+import { saveDraft, getDraft, clearDraft, getWorkersFromSupabase, saveFine, getUnpaidFines, saveReport } from '../utils/storage';
 import {
   getShiftData, isShellLoggedIn, getCurrentWorker, getGoodsWithPrices, getUserRole,
 } from '../utils/smartshell';
@@ -20,6 +19,7 @@ import { CustomShiftItem, getCustomShiftItems, getSettings, ShiftSettings } from
 import { COLORS } from '../theme';
 import Animated from 'react-native-reanimated';
 import { screenEntrance, useScreenMotion, useScreenMotionKey } from '../utils/screenMotion';
+import DesignHeader from '../components/DesignHeader';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
 
@@ -37,8 +37,13 @@ const buildReportText = (
   const diffText = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недосдача: ${formatNum(calc.difference)} ₽` : `0 ₽ (сходится)`;
   const percentLabel = calc.dashTotal > 10000 ? '3%' : '2%';
   const customText = customItems
-    .filter(item => customValues[item.id]?.trim())
-    .map(item => `${item.label}: ${customValues[item.id].trim()}`)
+    .map(item => {
+      const values = [customValues[item.id], customValues[`${item.id}:employee`], customValues[`${item.id}:product`]]
+        .filter((value): value is string => Boolean(value?.trim()))
+        .map(value => value.trim());
+      return values.length ? `${item.label}: ${values.join(', ')}` : '';
+    })
+    .filter(Boolean)
     .join('\n');
 
   let text = `Сдача смены\nСотрудник: ${workerName || '—'}\n---\nДэш: ${formatNum(calc.dashTotal)}\nНал: ${formatNum(parseFloat(form.dashCash) || 0)}\nКарта: ${formatNum(parseFloat(form.dashCashless) || 0)}\n---\nФакт: ${formatNum(calc.factTotal)}\nНал: ${formatNum(parseFloat(form.factCash) || 0)}\nКарта: ${formatNum(parseFloat(form.factCashless) || 0)}\nПереводы: ${transfers ? formatNum(parseInt(transfers)) : '0'} ₽\nУборщица: ${cleanerAmount ? formatNum(parseInt(cleanerAmount)) : '0'} ₽\n---\nВзято товарами:\n${goodsText || '—'}\nВзято деньгами:\n${cashText || '—'}\n---\nРасходы (старые):\n${expensesText || '—'}`;
@@ -76,7 +81,8 @@ export default function ShiftScreen() {
   const [showWorkerPicker, setShowWorkerPicker] = useState(false);
   const [showGoodsPicker, setShowGoodsPicker] = useState(false);
   const [currentGoodsIndex, setCurrentGoodsIndex] = useState<number | null>(null);
-  const [currentPickerTarget, setCurrentPickerTarget] = useState<'worker' | 'goodsWorker' | 'cashWorker' | null>(null);
+  const [currentPickerTarget, setCurrentPickerTarget] = useState<'worker' | 'goodsWorker' | 'cashWorker' | 'customWorker' | 'customProduct' | null>(null);
+  const [currentCustomPickerId, setCurrentCustomPickerId] = useState<string | null>(null);
   const userRoles = useRef<string[]>([]);
 
   const cashTakenTotal = cashTaken.reduce((sum, c) => sum + (parseInt(c.amount) || 0), 0);
@@ -145,12 +151,21 @@ export default function ShiftScreen() {
     else if (currentPickerTarget === 'cashWorker') {
       setCashTaken(prev => { const updated = [...prev]; const emptyIndex = updated.findIndex(c => !c.workerName.trim()); if (emptyIndex >= 0) updated[emptyIndex] = { ...updated[emptyIndex], workerName: item.label }; return updated; });
     }
+    else if (currentPickerTarget === 'customWorker' && currentCustomPickerId) {
+      setCustomValues(prev => ({ ...prev, [`${currentCustomPickerId}:employee`]: item.label }));
+    }
     setShowWorkerPicker(false); setCurrentPickerTarget(null);
+    setCurrentCustomPickerId(null);
     if (item.label) getUnpaidFines(item.label).then(setUnpaidFines);
   };
   const selectGoodsItem = (item: { id: string; label: string; sublabel?: string }) => {
     if (currentGoodsIndex !== null) { const g = goodsList.find(x => x.id === item.id); updateGoodsTaken(currentGoodsIndex, 'goodsName', item.label); if (g) updateGoodsTaken(currentGoodsIndex, 'price', String(g.cost)); setCurrentGoodsIndex(null); }
+    if (currentPickerTarget === 'customProduct' && currentCustomPickerId) {
+      setCustomValues(prev => ({ ...prev, [`${currentCustomPickerId}:product`]: item.label }));
+    }
     setShowGoodsPicker(false);
+    setCurrentPickerTarget(null);
+    setCurrentCustomPickerId(null);
   };
   const openGoodsPicker = (i: number) => { setCurrentGoodsIndex(i); setShowGoodsPicker(true); };
 
@@ -194,7 +209,7 @@ export default function ShiftScreen() {
       fine: isManager() && parseInt(fineAmount) > 0 ? { amount: parseInt(fineAmount), reason: fineReason || 'Не указана' } : undefined,
     };
     await saveDraft({}); await clearDraft();
-    setTimeout(() => { supabase.insert('reports', { id: rid, date: report.date, worker_name: report.workerName || '', dash_total: report.dashTotal, dash_cash: report.dashCash, dash_cashless: report.dashCashless, fact_total: report.factTotal, fact_cash: report.factCash, fact_cashless: report.factCashless, two_percent: report.twoPercent, difference: report.difference, expenses: report.expenses || [], goods_taken: report.goodsTaken || [], cash_taken_items: report.cashTakenItems || [], cleaner_amount: report.cleanerAmount || 0, transfers: report.transfers || 0, fine: report.fine || null }); }, 100);
+    await saveReport(report);
     setTimeout(async () => {
       try { if (photoUri) await Sharing.shareAsync(photoUri, { mimeType: 'image/jpeg', dialogTitle: text }); else { const { Share } = require('react-native'); await Share.share({ message: text }); } } catch (e: any) {}
     }, 300);
@@ -212,11 +227,7 @@ export default function ShiftScreen() {
 
   return (
     <Animated.ScrollView key={screenMotionKey} style={[styles.container, screenMotionStyle]} keyboardShouldPersistTaps="handled">
-      <Animated.View entering={screenEntrance(0)} style={styles.pageHeader}>
-        <Text style={styles.eyebrow}>ОТЧЁТ / НОВАЯ СМЕНА</Text>
-        <Text style={styles.pageTitle}>Сдача смены</Text>
-        <Text style={styles.pageSubtitle}>Заполните показатели и проверьте итог перед отправкой.</Text>
-      </Animated.View>
+      <Animated.View entering={screenEntrance(0)}><DesignHeader eyebrow="ОТЧЁТ / НОВАЯ СМЕНА" title="Сдать смену" subtitle="Заполните показатели и проверьте итог перед отправкой." /></Animated.View>
       <Animated.View entering={screenEntrance(70)}>
       {settings?.showWorker !== false && (
         <View style={styles.card}><Text style={styles.cardTitle}>Сотрудник</Text><TouchableOpacity style={styles.pickerBtn} onPress={() => { setCurrentPickerTarget('worker'); setShowWorkerPicker(true); }}><Text style={[styles.pickerBtnText, !workerName && { color: COLORS.textDim }]}>{workerName || 'Выберите'}</Text><Text style={styles.pickerArrow}>▼</Text></TouchableOpacity></View>
@@ -256,18 +267,17 @@ export default function ShiftScreen() {
                 <Text style={styles.cardTitle}>Дополнительные пункты</Text>
                 <Text style={styles.customCount}>{String(customItems.length).padStart(2, '0')}</Text>
               </View>
-              {customItems.map((item, index) => (
-                <View key={item.id} style={index > 0 ? styles.customFieldSpacing : undefined}>
-                  <Text style={styles.label}>{item.label}</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Введите значение"
-                    placeholderTextColor={COLORS.textDim}
-                    value={customValues[item.id] || ''}
-                    onChangeText={value => setCustomValues(current => ({ ...current, [item.id]: value }))}
-                  />
-                </View>
-              ))}
+              {customItems.map((item, index) => {
+                const tools = item.tools?.length ? item.tools : ['input'];
+                return (
+                  <View key={item.id} style={index > 0 ? styles.customFieldSpacing : undefined}>
+                    <Text style={styles.label}>{item.label}</Text>
+                    {tools.includes('employee') && <TouchableOpacity style={styles.pickerBtn} onPress={() => { setCurrentPickerTarget('customWorker'); setCurrentCustomPickerId(item.id); setShowWorkerPicker(true); }}><Text style={[styles.pickerBtnText, !customValues[`${item.id}:employee`] && { color: COLORS.textDim }]}>{customValues[`${item.id}:employee`] || 'Выберите сотрудника'}</Text><Text style={styles.pickerArrow}>▼</Text></TouchableOpacity>}
+                    {tools.includes('product') && <TouchableOpacity style={[styles.pickerBtn, { marginTop: 8 }]} onPress={() => { setCurrentPickerTarget('customProduct'); setCurrentCustomPickerId(item.id); setShowGoodsPicker(true); }}><Text style={[styles.pickerBtnText, !customValues[`${item.id}:product`] && { color: COLORS.textDim }]}>{customValues[`${item.id}:product`] || 'Выберите товар'}</Text><Text style={styles.pickerArrow}>▼</Text></TouchableOpacity>}
+                    {tools.includes('input') && <TextInput style={[styles.input, (tools.includes('employee') || tools.includes('product')) && { marginTop: 8 }]} placeholder="Введите значение" placeholderTextColor={COLORS.textDim} value={customValues[item.id] || ''} onChangeText={value => setCustomValues(current => ({ ...current, [item.id]: value }))} />}
+                  </View>
+                );
+              })}
             </View>
           )}
 
@@ -305,8 +315,8 @@ export default function ShiftScreen() {
         </>
       )}
       </Animated.View>
-      <PickerModal visible={showWorkerPicker} title="Выберите сотрудника" items={workers.map(w => ({ id: w.id, label: w.name }))} onSelect={selectWorker} onClose={() => { setShowWorkerPicker(false); setCurrentPickerTarget(null); }} />
-      <PickerModal visible={showGoodsPicker} title="Выберите товар" items={goodsList.map(g => ({ id: g.id, label: g.title, sublabel: `${g.cost} ₽` }))} onSelect={selectGoodsItem} onClose={() => { setShowGoodsPicker(false); setCurrentGoodsIndex(null); }} />
+      <PickerModal visible={showWorkerPicker} title="Выберите сотрудника" items={workers.map(w => ({ id: w.id, label: w.name }))} onSelect={selectWorker} onClose={() => { setShowWorkerPicker(false); setCurrentPickerTarget(null); setCurrentCustomPickerId(null); }} />
+      <PickerModal visible={showGoodsPicker} title="Выберите товар" items={goodsList.map(g => ({ id: g.id, label: g.title, sublabel: `${g.cost} ₽` }))} onSelect={selectGoodsItem} onClose={() => { setShowGoodsPicker(false); setCurrentGoodsIndex(null); setCurrentPickerTarget(null); setCurrentCustomPickerId(null); }} />
       <View style={{ height: 40 }} />
     </Animated.ScrollView>
   );

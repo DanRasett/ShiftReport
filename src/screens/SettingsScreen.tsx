@@ -8,8 +8,9 @@ import Animated from 'react-native-reanimated';
 import { screenEntrance, useScreenMotion, useScreenMotionKey } from '../utils/screenMotion';
 import {
   CustomShiftItem, ShiftSettings, defaultSettings, getCustomShiftItems,
-  getSettings, saveCustomShiftItems, saveSettings,
+  getSettings, saveCustomShiftItems, saveSettings, CustomShiftTool,
 } from '../utils/settings';
+import DesignHeader from '../components/DesignHeader';
 
 const visibilityItems: { key: keyof ShiftSettings; label: string }[] = [
   { key: 'showWorker', label: 'Сотрудник' },
@@ -29,6 +30,7 @@ export default function SettingsScreen() {
   const [settings, setSettings] = useState<ShiftSettings>(defaultSettings);
   const [customItems, setCustomItems] = useState<CustomShiftItem[]>([]);
   const [newItemLabel, setNewItemLabel] = useState('');
+  const [selectedTools, setSelectedTools] = useState<CustomShiftTool[]>(['input']);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -59,10 +61,19 @@ export default function SettingsScreen() {
       Alert.alert('Такой пункт уже есть');
       return;
     }
-    const updated = [...customItems, { id: `${Date.now()}`, label }];
+    if (selectedTools.length === 0) {
+      Alert.alert('Выберите инструмент', 'У нового пункта должен быть хотя бы один инструмент.');
+      return;
+    }
+    const updated = [...customItems, { id: `${Date.now()}`, label, tools: selectedTools }];
     setCustomItems(updated);
     setNewItemLabel('');
+    setSelectedTools(['input']);
     await saveCustomShiftItems(updated);
+  };
+
+  const toggleTool = (tool: CustomShiftTool) => {
+    setSelectedTools((current) => current.includes(tool) ? current.filter((item) => item !== tool) : [...current, tool]);
   };
 
   const removeCustomItem = async (id: string) => {
@@ -82,11 +93,7 @@ export default function SettingsScreen() {
 
   return (
     <Animated.ScrollView key={screenMotionKey} style={[styles.container, screenMotionStyle]} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Animated.View entering={screenEntrance(0)} style={styles.hero}>
-        <Text style={styles.eyebrow}>КОНФИГУРАЦИЯ</Text>
-        <Text style={styles.title}>Настройки смены</Text>
-        <Text style={styles.subtitle}>Настройте состав формы под рабочий процесс команды.</Text>
-      </Animated.View>
+      <Animated.View entering={screenEntrance(0)}><DesignHeader eyebrow="КОНФИГУРАЦИЯ" title="Настройки смены" subtitle="Настройте состав формы под рабочий процесс команды." /></Animated.View>
 
       {saving && <Text style={styles.savingText}>Изменения сохраняются</Text>}
 
@@ -135,6 +142,21 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         </View>
 
+        <View style={styles.toolPicker}>
+          <Text style={styles.toolPickerLabel}>ИНСТРУМЕНТЫ НОВОГО ПУНКТА</Text>
+          {([
+            ['employee', 'Выбор сотрудника', 'Список из команды'],
+            ['product', 'Выбор товара', 'Список из инвентаризации'],
+            ['input', 'Поле для ввода', 'Текст или числовое значение'],
+          ] as [CustomShiftTool, string, string][]).map(([tool, title, description]) => (
+            <TouchableOpacity key={tool} style={[styles.toolOption, selectedTools.includes(tool) && styles.toolOptionSelected]} onPress={() => toggleTool(tool)}>
+              <View style={styles.toolIcon}><Text style={styles.toolIconText}>{tool === 'employee' ? 'С' : tool === 'product' ? 'Т' : 'Aa'}</Text></View>
+              <View style={styles.toolCopy}><Text style={styles.toolTitle}>{title}</Text><Text style={styles.toolDescription}>{description}</Text></View>
+              <Text style={[styles.toolMark, selectedTools.includes(tool) && styles.toolMarkSelected]}>{selectedTools.includes(tool) ? '✓' : '+'}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
         {customItems.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyTitle}>Пунктов пока нет</Text>
@@ -144,7 +166,7 @@ export default function SettingsScreen() {
           customItems.map((item, index) => (
             <View key={item.id} style={[styles.customRow, index === customItems.length - 1 && styles.rowLast]}>
               <View style={styles.customNumber}><Text style={styles.customNumberText}>{String(index + 1).padStart(2, '0')}</Text></View>
-              <Text style={styles.customLabel}>{item.label}</Text>
+              <View style={styles.customCopy}><Text style={styles.customLabel}>{item.label}</Text><View style={styles.tagRow}>{(item.tools?.length ? item.tools : ['input']).map((tool) => <Text key={tool} style={styles.toolTag}>{tool === 'employee' ? 'Сотрудник' : tool === 'product' ? 'Товар' : 'Поле ввода'}</Text>)}</View></View>
               <TouchableOpacity style={styles.removeButton} onPress={() => removeCustomItem(item.id)}>
                 <Text style={styles.removeButtonText}>Удалить</Text>
               </TouchableOpacity>
@@ -198,13 +220,27 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 46, backgroundColor: COLORS.inputBg, borderWidth: 1, borderColor: COLORS.borderStrong, color: COLORS.text, paddingHorizontal: 14, fontSize: 14 },
   addButton: { minHeight: 46, justifyContent: 'center', backgroundColor: COLORS.green, paddingHorizontal: 18 },
   addButtonText: { color: COLORS.bg, fontSize: 13, fontWeight: '800' },
+  toolPicker: { padding: 18, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  toolPickerLabel: { color: COLORS.textDim, fontSize: 8, fontWeight: '800', letterSpacing: 1, marginBottom: 8 },
+  toolOption: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.inputBg, padding: 10, marginTop: 7 },
+  toolOptionSelected: { borderColor: '#465b2d', backgroundColor: '#151b12' },
+  toolIcon: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: '#202520' },
+  toolIconText: { color: COLORS.textDim, fontSize: 10, fontWeight: '900' },
+  toolCopy: { flex: 1, marginLeft: 10 },
+  toolTitle: { color: COLORS.text, fontSize: 11, fontWeight: '600' },
+  toolDescription: { color: COLORS.textDim, fontSize: 9, marginTop: 3 },
+  toolMark: { color: COLORS.textDim, fontSize: 16, paddingHorizontal: 5 },
+  toolMarkSelected: { color: COLORS.green },
   emptyState: { padding: 24 },
   emptyTitle: { color: COLORS.text, fontSize: 14, fontWeight: '700' },
   emptyText: { color: COLORS.textDim, fontSize: 12, lineHeight: 18, marginTop: 5 },
   customRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   customNumber: { width: 30 },
   customNumberText: { color: COLORS.green, fontSize: 11, fontWeight: '800' },
-  customLabel: { flex: 1, color: COLORS.text, fontSize: 14 },
+  customCopy: { flex: 1 },
+  customLabel: { color: COLORS.text, fontSize: 14 },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 },
+  toolTag: { borderWidth: 1, borderColor: '#2c322a', backgroundColor: '#171b16', color: COLORS.textDim, paddingHorizontal: 7, paddingVertical: 4, fontSize: 8, fontWeight: '700' },
   removeButton: { paddingVertical: 8, paddingLeft: 16 },
   removeButtonText: { color: COLORS.red, fontSize: 12, fontWeight: '700' },
   resetButton: { borderWidth: 1, borderColor: COLORS.border, minHeight: 48, alignItems: 'center', justifyContent: 'center' },

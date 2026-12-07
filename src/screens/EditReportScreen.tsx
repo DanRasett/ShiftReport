@@ -12,6 +12,7 @@ import PickerModal from '../components/PickerModal';
 import { COLORS } from '../theme';
 import Animated from 'react-native-reanimated';
 import { screenEntrance, useScreenMotion, useScreenMotionKey } from '../utils/screenMotion';
+import DesignHeader from '../components/DesignHeader';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
 
@@ -183,12 +184,7 @@ export default function EditReportScreen() {
 
   return (
     <Animated.ScrollView key={screenMotionKey} style={[styles.container, screenMotionStyle]} keyboardShouldPersistTaps="handled">
-      <Animated.View entering={screenEntrance(0)}>
-        <Text style={styles.title}>Редактирование отчёта</Text>
-        <Text style={styles.subtitle}>
-          {report.workerName} — {new Date(report.date).toLocaleString('ru-RU')}
-        </Text>
-      </Animated.View>
+      <Animated.View entering={screenEntrance(0)}><DesignHeader eyebrow="АРХИВ / РЕДАКТИРОВАНИЕ" title="Редактирование отчёта" subtitle={`${report.workerName || 'Без имени'} — ${new Date(report.date).toLocaleString('ru-RU')}`} /></Animated.View>
 
       <Animated.View entering={screenEntrance(70)}>
       {/* Дэш (только чтение) */}
