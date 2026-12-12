@@ -3,7 +3,7 @@ import { calculateShift } from '../utils/calculations'
 import { getHistory, getWorkersWithSettings, getLatestInventoryCheck, saveInventoryCheck, saveReport } from '../utils/storage'
 import { getCustomShiftFields, getCustomShiftItems, getCustomShiftTotal, saveCustomShiftItems, type CustomShiftField, type CustomShiftTool } from '../utils/settings'
 import type { SavedReport } from '../types'
-import { getGoodsData, getGoodsWithPrices } from '../utils/smartshell'
+import { getGoodsData, getGoodsWithPrices, getShiftData } from '../utils/smartshell'
 import { useAuth } from '../utils/AuthContext'
 import { getReportText } from '../utils/export'
 import './design.css'
@@ -212,6 +212,7 @@ function Field({
 
 function InnerPage({
   active,
+  isLoggedIn,
   onNotice,
   categories,
   onAddCategory,
@@ -230,6 +231,7 @@ function InnerPage({
   currentUserName,
 }: {
   active: string
+  isLoggedIn: boolean
   onNotice: (message: string) => void
   categories: ShiftCategory[]
   onAddCategory: (title: string, tools: CategoryTool[], fields: CustomShiftField[], editingId?: number) => void
@@ -279,6 +281,33 @@ function InnerPage({
       setShiftForm((current) => ({ ...current, workerName: currentUserName }))
     }
   }, [currentUserName])
+
+  useEffect(() => {
+    if (!isLoggedIn) return
+
+    let cancelled = false
+    const loadDash = async () => {
+      try {
+        const data = await getShiftData()
+        if (cancelled || !data) return
+        setShiftForm((current) => ({
+          ...current,
+          dashCash: String(data.cash),
+          dashCashless: String(data.cashless),
+        }))
+      } catch (error) {
+        console.error('Не удалось загрузить дэш из SmartShell:', error)
+      }
+    }
+
+    loadDash()
+    const refreshTimer = window.setInterval(loadDash, 15_000)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(refreshTimer)
+    }
+  }, [isLoggedIn])
   const workerOptions = workers
     .map((worker) => [worker.first_name, worker.last_name].filter(Boolean).join(' ').trim())
     .filter(Boolean)
@@ -602,6 +631,7 @@ function InnerPage({
                   <Field label="Карта" value={shiftForm.factCashless} placeholder="0" onChange={(value) => updateShift('factCashless', value)} />
                   <Field label="Переводы" value={shiftForm.transfers} placeholder="0" onChange={(value) => updateShift('transfers', value)} />
                 </div>
+                <div className="field-total actual-total"><span>ИТОГО</span><strong>{previewCalculation.factTotal.toLocaleString('ru-RU')} ₽</strong></div>
               </div>
             </article>
             {categories.map((category) => {
@@ -822,8 +852,8 @@ function InnerPage({
               const differenceLabel = previewCalculation.difference > 0 ? 'Пересдача' : previewCalculation.difference < 0 ? 'Недостача' : 'Ровно'
               return (
             <div className="summary-lines">
-              <div><span>Выручка</span><strong>{(Number(shiftForm.factCash) + Number(shiftForm.factCashless) + Number(shiftForm.transfers)).toLocaleString('ru-RU')} ₽</strong></div>
-              <div><span>2% от факта</span><strong>{previewCalculation.twoPercent.toLocaleString('ru-RU')} ₽</strong></div>
+              <div><span>Выручка</span><strong>{previewCalculation.factTotal.toLocaleString('ru-RU')} ₽</strong></div>
+              <div><span>{previewCalculation.factTotal > 10000 ? '3%' : '2%'} от факта</span><strong>{previewCalculation.twoPercent.toLocaleString('ru-RU')} ₽</strong></div>
               <div className={previewCalculation.difference < 0 ? 'danger' : 'positive'}><span>{differenceLabel}</span><strong>{previewCalculation.difference > 0 ? '+' : ''}{previewCalculation.difference.toLocaleString('ru-RU')} ₽</strong></div>
             </div>
               )
@@ -1476,6 +1506,7 @@ export default function DesignApp() {
           ) : (
             <InnerPage
               active={active}
+              isLoggedIn={isLoggedIn}
               onNotice={setNotice}
               categories={categories}
               workers={workers}

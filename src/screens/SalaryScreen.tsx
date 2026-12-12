@@ -243,7 +243,7 @@ export default function SalaryScreen() {
               <View style={styles.shiftsBlock}>
                 <Text style={styles.shiftsTitle}>Смены:</Text>
                 {data.shifts.map((s, i) => {
-                  const percentLabel = s.dashTotal > 10000 ? '3%' : '2%';
+                  const percentLabel = s.factTotal > 10000 ? '3%' : '2%';
                   return (
                     <View key={i} style={styles.shiftDetailRow}>
                       <Text style={styles.shiftDetail}>

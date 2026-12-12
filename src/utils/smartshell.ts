@@ -70,24 +70,39 @@ export const getShiftData = async (): Promise<ShiftData | null> => {
     const query = `
       query {
         activeWorkShift {
-          money {
-            sum {
-              cash
-              card
-              total
-            }
-            cash_on_start
+          payments {
+            sum
+            method
+            status
+            is_refunded
+            cash_sum
+            card_sum
           }
         }
       }
     `;
 
     const data = await shellInstance.call(query);
-    const sum = data?.activeWorkShift?.money?.sum;
-    if (!sum) return null;
+    const payments = data?.activeWorkShift?.payments;
+    if (!Array.isArray(payments)) return null;
 
-    const totalCash = Math.round(Number(sum.cash) || 0);
-    const totalCashless = Math.round(Number(sum.card) || 0);
+    const totals = payments.reduce((result: { cash: number; card: number }, payment: any) => {
+      if (payment?.status !== 'PAID' || payment?.is_refunded === true) return result;
+      const cash = Number(payment?.cash_sum) || 0;
+      const card = Number(payment?.card_sum) || 0;
+      if (cash || card) {
+        result.cash += cash;
+        result.card += card;
+      } else {
+        const amount = Number(payment?.sum) || 0;
+        if (payment?.method === 'CASH') result.cash += amount;
+        if (payment?.method === 'CARD') result.card += amount;
+      }
+      return result;
+    }, { cash: 0, card: 0 });
+
+    const totalCash = Math.round(totals.cash);
+    const totalCashless = Math.round(totals.card);
 
     return {
       cash: totalCash,

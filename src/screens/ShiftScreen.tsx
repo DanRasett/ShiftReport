@@ -67,7 +67,7 @@ const buildReportText = (
   const goodsText = formatGoodsTakenText(normalizedGoods);
   const cashText = cashTaken.filter(c => c.workerName.trim() && c.amount.trim()).map(c => `${c.workerName}: ${formatNum(parseInt(c.amount) || 0)} ₽`).join('\n');
   const diffText = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недостача: ${formatNum(calc.difference)} ₽` : 'Ровно';
-  const percentLabel = calc.dashTotal > 10000 ? '3%' : '2%';
+  const percentLabel = calc.factTotal > 10000 ? '3%' : '2%';
   const customText = customItems
     .map(item => {
       const values = [customValues[item.id], customValues[`${item.id}:employee`], customValues[`${item.id}:product`]]
@@ -154,16 +154,39 @@ export default function ShiftScreen() {
   };
 
   const fetchAllData = async () => {
-    try {
-      const [data, w, roles, goods] = await Promise.all([getShiftData(), getWorkersFromSupabase(), getUserRole(), getGoodsWithPrices()]);
-      if (data) { setForm(p => ({ ...p, dashCash: String(data.cash), dashCashless: String(data.cashless) })); setSmartShellLoaded(true); }
-      setWorkers(w.map((x: any) => ({ id: String(x.id), name: [x.first_name, x.last_name].filter(Boolean).join(' ') || x.nickname || String(x.id) })));
-      userRoles.current = roles; setIsActiveOperator(roles.some(r => r.toLowerCase().includes('active_operator')));
-      const ao = w.find((x: any) => x.role && x.role.toLowerCase().includes('active_operator'));
-      if (ao) { const fn = [ao.first_name, ao.last_name].filter(Boolean).join(' '); if (fn) { setWorkerName(fn); } }
-      else { const cw = await getCurrentWorker(); if (cw) { setWorkerName(cw); } }
-      setGoodsList(goods);
-    } catch (e) {}
+    const [shiftResult, workersResult, rolesResult, goodsResult] = await Promise.allSettled([
+      getShiftData(),
+      getWorkersFromSupabase(),
+      getUserRole(),
+      getGoodsWithPrices(),
+    ]);
+
+    if (shiftResult.status === 'fulfilled') {
+      const data = shiftResult.value;
+      if (data) {
+        setForm(p => ({ ...p, dashCash: String(data.cash), dashCashless: String(data.cashless) }));
+        setSmartShellLoaded(true);
+      } else {
+        console.warn('SmartShell не вернул данные текущей смены');
+        setSmartShellLoaded(false);
+      }
+    } else {
+      console.error('Не удалось загрузить дэш из SmartShell:', shiftResult.reason);
+      setSmartShellLoaded(false);
+    }
+
+    const workers = workersResult.status === 'fulfilled' ? workersResult.value : [];
+    const roles = rolesResult.status === 'fulfilled' ? rolesResult.value : [];
+    const goods = goodsResult.status === 'fulfilled' ? goodsResult.value : [];
+    setWorkers(workers.map((x: any) => ({ id: String(x.id), name: [x.first_name, x.last_name].filter(Boolean).join(' ') || x.nickname || String(x.id) })));
+    userRoles.current = roles;
+    setIsActiveOperator(roles.some(r => r.toLowerCase().includes('active_operator')));
+    const ao = workers.find((x: any) => x.role && x.role.toLowerCase().includes('active_operator'));
+    if (ao) { const fn = [ao.first_name, ao.last_name].filter(Boolean).join(' '); if (fn) setWorkerName(fn); }
+    else {
+      try { const cw = await getCurrentWorker(); if (cw) setWorkerName(cw); } catch (e) { console.warn('Не удалось получить текущего сотрудника', e); }
+    }
+    setGoodsList(goods);
   };
 
   const updateExpense = (id: string, field: 'name' | 'description', v: string) => {
@@ -276,7 +299,7 @@ export default function ShiftScreen() {
   const diffLabel = calc.difference > 0 ? `Пересдача: +${formatNum(calc.difference)} ₽` : calc.difference < 0 ? `Недостача: ${formatNum(calc.difference)} ₽` : 'Ровно';
   const diffColor = calc.difference >= 0 ? COLORS.green : COLORS.red;
   const diffBg = calc.difference >= 0 ? COLORS.greenBg : COLORS.redBg;
-  const pctLabel = calc.dashTotal > 10000 ? '3%' : '2%';
+  const pctLabel = calc.factTotal > 10000 ? '3%' : '2%';
 
   return (
     <Animated.ScrollView key={screenMotionKey} style={[styles.container, screenMotionStyle]} keyboardShouldPersistTaps="handled">

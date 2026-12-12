@@ -16,7 +16,7 @@ export const calculateShift = (
   // Переводы прибавляются к наличным в факте
   const factTotal = factCash + factCashless + cleanerAmount + cashTakenTotal + transfers + customTotal;
 
-  const percent = dashTotal > 10000 ? 0.03 : 0.02;
+  const percent = factTotal > 10000 ? 0.03 : 0.02;
   const twoPercent = Math.ceil(factTotal * percent);
 
   const cashDiff = factCash + cashTakenTotal + transfers - dashCash;
