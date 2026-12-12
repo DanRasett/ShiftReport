@@ -70,57 +70,24 @@ export const getShiftData = async (): Promise<ShiftData | null> => {
     const query = `
       query {
         activeWorkShift {
-          payments {
-            sum
-            method
-            status
-            is_refunded
-            cash_sum
-            card_sum
+          money {
+            sum {
+              cash
+              card
+              total
+            }
+            cash_on_start
           }
         }
       }
     `;
 
     const data = await shellInstance.call(query);
-    const payments = data?.activeWorkShift?.payments || [];
+    const sum = data?.activeWorkShift?.money?.sum;
+    if (!sum) return null;
 
-    let totalCash = 0;
-    let totalCashless = 0;
-    let skipped = 0;
-
-    payments.forEach((p: any) => {
-      const status = (p.status || '').toUpperCase();
-      const isRefunded = p.is_refunded === true;
-
-      if (status !== 'PAID' || isRefunded) {
-        skipped++;
-        return;
-      }
-
-      // Проверяем, есть ли раздельные суммы
-      const hasCashSum = p.cash_sum !== undefined && p.cash_sum !== null && p.cash_sum > 0;
-      const hasCardSum = p.card_sum !== undefined && p.card_sum !== null && p.card_sum > 0;
-
-      if (hasCashSum || hasCardSum) {
-        // Раздельный платёж — используем cash_sum и card_sum
-        totalCash += p.cash_sum || 0;
-        totalCashless += p.card_sum || 0;
-      } else {
-        // Обычный платёж — смотрим на method
-        const method = (p.method || '').toUpperCase();
-        if (method === 'CASH') {
-          totalCash += p.sum || 0;
-        } else if (method === 'CARD') {
-          totalCashless += p.sum || 0;
-        }
-      }
-    });
-
-    totalCash = Math.round(totalCash);
-    totalCashless = Math.round(totalCashless);
-
-    console.log(`Платежи: всего=${payments.length}, пропущено=${skipped}, нал=${totalCash}, безнал=${totalCashless}`);
+    const totalCash = Math.round(Number(sum.cash) || 0);
+    const totalCashless = Math.round(Number(sum.card) || 0);
 
     return {
       cash: totalCash,
@@ -130,28 +97,32 @@ export const getShiftData = async (): Promise<ShiftData | null> => {
   } catch (error: any) {
     console.error('Ошибка получения данных смены:', error?.message);
 
-    // Запасной вариант — только money
+    // Запасной вариант — получить итоговую сумму смены
     try {
       const fallbackQuery = `
         query {
           activeWorkShift {
             money {
-              sum
+              sum {
+                cash
+                card
+                total
+              }
               cash_on_start
             }
           }
         }
       `;
       const fallbackData = await shellInstance.call(fallbackQuery);
-      const money = fallbackData?.activeWorkShift?.money;
+      const sum = fallbackData?.activeWorkShift?.money?.sum;
 
-      if (money) {
-        const total = Math.round(parseFloat(money.sum) || 0);
-        const cashOnStart = Math.round(parseFloat(money.cash_on_start) || 0);
+      if (sum) {
+        const cash = Math.round(Number(sum.cash) || 0);
+        const cashless = Math.round(Number(sum.card) || 0);
         return {
-          cash: cashOnStart,
-          cashless: total - cashOnStart,
-          total: total,
+          cash,
+          cashless,
+          total: cash + cashless,
         };
       }
     } catch (e: any) {
