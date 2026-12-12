@@ -178,6 +178,12 @@ type GoodsTakenGroup = {
   values: Record<string, string>
 }
 
+const getTodayDateInputValue = () => {
+  const now = new Date()
+  const offset = now.getTimezoneOffset() * 60_000
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10)
+}
+
 const initialCategories: ShiftCategory[] = [
   { id: 1, title: 'Уборщица', tools: ['employee', 'input'] },
   { id: 2, title: 'Товары под зарплату', tools: ['employee', 'product', 'input'] },
@@ -270,6 +276,7 @@ function InnerPage({
   const historyPageSize = 12
   const [shiftForm, setShiftForm] = useState({
     workerName: '',
+    shiftDate: getTodayDateInputValue(),
     dashCash: '',
     dashCashless: '',
     factCash: '',
@@ -546,16 +553,50 @@ function InnerPage({
       }))
     })
     const savedCustomValues = { ...customValues }
+    const displayCustomValues: Record<string, string> = {}
+    const cashTakenItems: { workerName: string; amount: number }[] = []
     categories.forEach((category) => {
       const fields = category.fields?.length
         ? category.fields
         : getCustomShiftFields({ id: String(category.id), label: category.title, tools: category.tools })
       const repeatedEmployee = fields.find((field) => field.type === 'employee' && field.multiple)
+      const employeeField = fields.find((field) => field.type === 'employee')
+      const productField = fields.find((field) => field.type === 'product')
+      const amountFields = fields.filter((field) => field.type === 'input' && field.valueType === 'number')
       const groups = goodsTakenGroups[String(category.id)] || []
       if (repeatedEmployee) savedCustomValues[repeatedEmployee.id] = groups.map((group) => group.workerName).filter(Boolean).join(', ')
       fields.filter((field) => field.type === 'input' && repeatedEmployee).forEach((field) => {
         savedCustomValues[field.id] = groups.map((group) => group.values[field.id]).filter(Boolean).join('\n')
       })
+      fields.forEach((field) => {
+        const value = field.type === 'employee' && employeeField && groups.length
+          ? groups.map((group) => group.workerName).filter(Boolean).join(', ')
+          : field.type === 'product' && productField && groups.length
+            ? groups.map((group) => group.products.map((title) => `${title} ×${group.quantities[title] || productField.defaultQuantity || 1}`).join(', ')).filter(Boolean).join('\n')
+          : field.type === 'input' && repeatedEmployee
+            ? groups.map((group) => group.values[field.id]).filter(Boolean).join('\n')
+            : field.type === 'product'
+              ? (customProductSelections[field.id] || []).join(', ')
+              : customValues[field.id] || ''
+        if (value.trim()) displayCustomValues[`${category.title}: ${field.label}`] = value
+      })
+
+      if (employeeField && !productField && amountFields.length) {
+        amountFields.forEach((field) => {
+          const label = `${category.title}: ${field.label}`
+          if (groups.length) {
+            groups.forEach((group) => {
+              const amount = Number(String(group.values[field.id] || '').replace(',', '.')) || 0
+              if (group.workerName && amount > 0) cashTakenItems.push({ workerName: group.workerName, amount })
+            })
+          } else {
+            const amount = Number(String(customValues[field.id] || '').replace(',', '.')) || 0
+            const workerName = customValues[employeeField.id] || shiftForm.workerName
+            if (workerName && amount > 0) cashTakenItems.push({ workerName, amount })
+          }
+          delete displayCustomValues[label]
+        })
+      }
     })
     const calculation = calculateShift(form, 0, 0, getCustomShiftTotal(categories.map((category) => ({ id: String(category.id), label: category.title, tools: category.tools, fields: category.fields })), savedCustomValues))
     const report: SavedReport = {
@@ -571,7 +612,8 @@ function InnerPage({
       transfers: Number(shiftForm.transfers) || 0,
       expenses: [],
       goodsTaken: configuredGoods,
-      customValues: savedCustomValues,
+      cashTakenItems,
+      customValues: displayCustomValues,
       twoPercent: calculation.twoPercent,
       difference: calculation.difference,
     }
@@ -609,7 +651,7 @@ function InnerPage({
                       ))}
                     </select>
                   </label>
-                  <Field label="Дата смены" type="date" value="2025-11-24" />
+                  <Field label="Дата смены" type="date" value={shiftForm.shiftDate} onChange={(value) => updateShift('shiftDate', value)} />
                 </div>
               </div>
             </article>
@@ -726,7 +768,8 @@ function InnerPage({
                                         <input
                                           type="number"
                                           min="1"
-                                          value={group.quantities[title] || String(productField.defaultQuantity || 1)}
+                                          value={group.quantities[title] ?? String(productField.defaultQuantity || 1)}
+                                          onFocus={(event) => event.currentTarget.select()}
                                           onChange={(event) => updateGoodsGroup(category.id, group.id, (current) => ({ ...current, quantities: { ...current.quantities, [title]: event.target.value } }))}
                                           aria-label={`Количество: ${title}`}
                                         />
@@ -819,7 +862,7 @@ function InnerPage({
                                     return selected ? (
                                       <label className="custom-quantity-row" key={product.id}>
                                         <span>{product.title}</span>
-                                        <input type="number" min="1" value={customQuantities[`${field.id}:${product.title}`] || String(field.defaultQuantity || 1)} onChange={(event) => setCustomQuantities((current) => ({ ...current, [`${field.id}:${product.title}`]: event.target.value }))} aria-label={`Количество: ${product.title}`} />
+                                        <input type="number" min="1" value={customQuantities[`${field.id}:${product.title}`] ?? String(field.defaultQuantity || 1)} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setCustomQuantities((current) => ({ ...current, [`${field.id}:${product.title}`]: event.target.value }))} aria-label={`Количество: ${product.title}`} />
                                       </label>
                                     ) : null
                                   })}
