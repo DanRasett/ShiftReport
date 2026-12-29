@@ -273,6 +273,7 @@ function InnerPage({
   const [historyFilter, setHistoryFilter] = useState<'all' | 'differences'>('all')
   const [historySearch, setHistorySearch] = useState('')
   const [historyPage, setHistoryPage] = useState(1)
+  const [draftLoaded, setDraftLoaded] = useState(false)
   const historyPageSize = 12
   const [shiftForm, setShiftForm] = useState({
     workerName: '',
@@ -283,6 +284,39 @@ function InnerPage({
     factCashless: '',
     transfers: '',
   })
+
+  useEffect(() => {
+    try {
+      const savedDraft = window.localStorage.getItem('shift-report-draft')
+      if (savedDraft) {
+        const draft = JSON.parse(savedDraft)
+        if (draft.shiftForm) setShiftForm((current) => ({ ...current, ...draft.shiftForm }))
+        if (draft.customValues) setCustomValues(draft.customValues)
+        if (draft.customQuantities) setCustomQuantities(draft.customQuantities)
+        if (draft.customProductSelections) setCustomProductSelections(draft.customProductSelections)
+        if (draft.goodsTakenGroups) setGoodsTakenGroups(draft.goodsTakenGroups)
+      }
+    } catch (error) {
+      console.warn('Не удалось загрузить черновик смены', error)
+    } finally {
+      setDraftLoaded(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!draftLoaded) return
+    try {
+      window.localStorage.setItem('shift-report-draft', JSON.stringify({
+        shiftForm,
+        customValues,
+        customQuantities,
+        customProductSelections,
+        goodsTakenGroups,
+      }))
+    } catch (error) {
+      console.warn('Не удалось сохранить черновик смены', error)
+    }
+  }, [draftLoaded, shiftForm, customValues, customQuantities, customProductSelections, goodsTakenGroups])
   useEffect(() => {
     if (currentUserName) {
       setShiftForm((current) => ({ ...current, workerName: currentUserName }))
@@ -618,6 +652,7 @@ function InnerPage({
       difference: calculation.difference,
     }
     await saveReport(report)
+    window.localStorage.removeItem('shift-report-draft')
     const copied = await copyReportText(getReportText(report))
     onShiftSaved(report)
     onNotice(copied ? 'Отчёт сохранён и скопирован' : 'Отчёт сохранён, но не удалось скопировать текст')
