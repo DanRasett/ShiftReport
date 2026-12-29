@@ -4,7 +4,10 @@ import { SavedReport } from '../types';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
 
-const formatCustomValuesText = (values: SavedReport['customValues']): string => {
+const formatCustomValuesText = (
+  values: SavedReport['customValues'],
+  cashTakenItems: SavedReport['cashTakenItems'] = [],
+): string => {
   const entries = Object.entries(values || {}).filter(([, value]) => String(value ?? '').trim());
   if (!entries.length) return '—';
 
@@ -21,7 +24,15 @@ const formatCustomValuesText = (values: SavedReport['customValues']): string => 
 
   return Array.from(grouped.entries()).map(([category, categoryEntries]) => {
     const amount = categoryEntries.find(({ field, value }) => field === 'Сумма' && /^-?\d+(?:[.,]\d+)?$/.test(value));
-    const employees = categoryEntries.filter(({ field }) => field === 'Сотрудник').map(({ value }) => value);
+    const employees = categoryEntries
+      .filter(({ field }) => field === 'Сотрудник')
+      .flatMap(({ value }) => value.split(',').map((employee) => employee.trim()).filter(Boolean))
+      .map((employee) => {
+        const cash = cashTakenItems.find((item) => item.workerName.trim() === employee);
+        return cash
+          ? `${employee}: ${formatNum(cash.amount)} ₽`
+          : employee;
+      });
     const otherValues = categoryEntries.filter(({ field }) => field !== 'Сотрудник' && field !== 'Сумма').map(({ field, value }) => field ? `${field}: ${value}` : value);
     if (amount && employees.length === 0 && otherValues.length === 0) {
       return `---\n${category}: ${formatNum(Number(amount.value.replace(',', '.')))} ₽`;
@@ -168,7 +179,7 @@ ${formatGoodsTakenText(report.goodsTaken || [])}
 Взято деньгами:
 ${(report.cashTakenItems || []).map(c => `${c.workerName || '—'}: ${formatNum(c.amount)} ₽`).join('\n') || '—'}
 ---
-${formatCustomValuesText(report.customValues)}
+${formatCustomValuesText(report.customValues, report.cashTakenItems)}
 ---
 Товары для списания:
 ${formatWriteOffGoodsText(report.goodsTaken || [])}
@@ -272,7 +283,7 @@ ${formatGoodsTakenText(report.goodsTaken || [])}
 Взято деньгами:
 ${(report.cashTakenItems || []).map(c => `${c.workerName || '—'}: ${formatNum(c.amount)} ₽`).join('\n') || '—'}
 ---
-${formatCustomValuesText(report.customValues)}
+${formatCustomValuesText(report.customValues, report.cashTakenItems)}
 ---
 Товары для списания:
 ${formatWriteOffGoodsText(report.goodsTaken || [])}
