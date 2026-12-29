@@ -261,6 +261,7 @@ export default function ShiftScreen() {
         photoBase64: photoBase64 || undefined,
         goodsTaken: goodsTaken.filter(g => g.workerName.trim() && g.goodsName.trim()).map(g => ({ workerName: g.workerName, name: g.goodsName, quantity: parseInt(g.quantity) || 0, price: parseInt(g.price) || 0 })),
         cashTakenItems: cashTaken.filter(c => c.workerName.trim() && c.amount.trim()).map(c => ({ workerName: c.workerName, amount: parseInt(c.amount) || 0 })),
+        customValues,
         cleanerAmount: parseInt(cleanerAmount) || 0,
         transfers: parseInt(form.transfers) || 0,
         fine: isManager() && parseInt(fineAmount) > 0 ? { amount: parseInt(fineAmount), reason: fineReason || 'Не указана' } : undefined,

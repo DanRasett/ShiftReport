@@ -4,6 +4,11 @@ import { SavedReport } from '../types';
 
 const formatNum = (n: number) => n.toLocaleString('ru-RU');
 
+const formatCustomValuesText = (values: SavedReport['customValues']): string => {
+  const entries = Object.entries(values || {}).filter(([, value]) => String(value ?? '').trim());
+  return entries.map(([label, value]) => `${label}: ${String(value).trim()}`).join('\n') || '—';
+};
+
 type GoodsTaken = NonNullable<SavedReport['goodsTaken']>;
 
 export const formatGoodsTakenText = (goods: GoodsTaken): string => {
@@ -142,6 +147,9 @@ ${formatGoodsTakenText(report.goodsTaken || [])}
 Взято деньгами:
 ${(report.cashTakenItems || []).map(c => `${c.workerName || '—'}: ${formatNum(c.amount)} ₽`).join('\n') || '—'}
 ---
+Дополнительные категории:
+${formatCustomValuesText(report.customValues)}
+---
 Товары для списания:
 ${formatWriteOffGoodsText(report.goodsTaken || [])}
 ---
@@ -243,6 +251,9 @@ export const exportReportToText = (report: SavedReport) => {
 ${formatGoodsTakenText(report.goodsTaken || [])}
 Взято деньгами:
 ${(report.cashTakenItems || []).map(c => `${c.workerName || '—'}: ${formatNum(c.amount)} ₽`).join('\n') || '—'}
+---
+Дополнительные категории:
+${formatCustomValuesText(report.customValues)}
 ---
 Товары для списания:
 ${formatWriteOffGoodsText(report.goodsTaken || [])}
