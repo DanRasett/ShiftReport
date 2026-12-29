@@ -6,7 +6,28 @@ const formatNum = (n: number) => n.toLocaleString('ru-RU');
 
 const formatCustomValuesText = (values: SavedReport['customValues']): string => {
   const entries = Object.entries(values || {}).filter(([, value]) => String(value ?? '').trim());
-  return entries.map(([label, value]) => `${label}: ${String(value).trim()}`).join('\n') || '—';
+  if (!entries.length) return '—';
+
+  const grouped = new Map<string, { field: string; value: string }[]>();
+  entries.forEach(([label, rawValue]) => {
+    const separatorIndex = label.indexOf(': ');
+    const category = separatorIndex >= 0 ? label.slice(0, separatorIndex) : label;
+    const field = separatorIndex >= 0 ? label.slice(separatorIndex + 2) : '';
+    const value = String(rawValue).trim();
+    const categoryEntries = grouped.get(category) || [];
+    categoryEntries.push({ field, value });
+    grouped.set(category, categoryEntries);
+  });
+
+  return Array.from(grouped.entries()).map(([category, categoryEntries]) => {
+    const amount = categoryEntries.find(({ field, value }) => field === 'Сумма' && /^-?\d+(?:[.,]\d+)?$/.test(value));
+    const employees = categoryEntries.filter(({ field }) => field === 'Сотрудник').map(({ value }) => value);
+    const otherValues = categoryEntries.filter(({ field }) => field !== 'Сотрудник' && field !== 'Сумма').map(({ field, value }) => field ? `${field}: ${value}` : value);
+    if (amount && employees.length === 0 && otherValues.length === 0) {
+      return `---\n${category}: ${formatNum(Number(amount.value.replace(',', '.')))} ₽`;
+    }
+    return `---\n${category}:\n${[...employees, ...otherValues].join('\n')}`;
+  }).join('\n') || '—';
 };
 
 type GoodsTaken = NonNullable<SavedReport['goodsTaken']>;
@@ -147,7 +168,6 @@ ${formatGoodsTakenText(report.goodsTaken || [])}
 Взято деньгами:
 ${(report.cashTakenItems || []).map(c => `${c.workerName || '—'}: ${formatNum(c.amount)} ₽`).join('\n') || '—'}
 ---
-Дополнительные категории:
 ${formatCustomValuesText(report.customValues)}
 ---
 Товары для списания:
@@ -252,7 +272,6 @@ ${formatGoodsTakenText(report.goodsTaken || [])}
 Взято деньгами:
 ${(report.cashTakenItems || []).map(c => `${c.workerName || '—'}: ${formatNum(c.amount)} ₽`).join('\n') || '—'}
 ---
-Дополнительные категории:
 ${formatCustomValuesText(report.customValues)}
 ---
 Товары для списания:
