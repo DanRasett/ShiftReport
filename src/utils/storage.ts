@@ -13,6 +13,20 @@ const GOODS_DRAFT_KEY = '@goods_draft';
 export const saveReport = async (report: SavedReport): Promise<void> => {
   // Сохраняем локально всегда
   const localHistory = await getLocalHistory();
+  const reportTime = new Date(report.date).getTime();
+  const workerName = (report.workerName || '').trim().toLocaleLowerCase('ru-RU');
+  const duplicateIndex = localHistory.findIndex((savedReport) => {
+    const savedWorkerName = (savedReport.workerName || '').trim().toLocaleLowerCase('ru-RU');
+    const savedTime = new Date(savedReport.date).getTime();
+    return Boolean(workerName) && savedWorkerName === workerName &&
+      Number.isFinite(savedTime) && Math.abs(reportTime - savedTime) <= 60 * 60 * 1000;
+  });
+
+  if (duplicateIndex >= 0) {
+    // Сохраняем прежний id, чтобы upsert заменил запись в Supabase.
+    report.id = localHistory[duplicateIndex].id;
+    localHistory.splice(duplicateIndex, 1);
+  }
   localHistory.unshift(report);
   await AsyncStorage.setItem('@local_history', JSON.stringify(localHistory.slice(0, 100)));
 

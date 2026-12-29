@@ -1332,7 +1332,13 @@ export default function DesignApp() {
     })
   }, [isLoggedIn])
 
-  const [active, setActive] = useState('Обзор')
+  const [active, setActive] = useState(() => {
+    try {
+      return window.localStorage.getItem('shift-report-active-page') || 'Обзор'
+    } catch {
+      return 'Обзор'
+    }
+  })
   const [period, setPeriod] = useState('7 дней')
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState('')
@@ -1341,6 +1347,14 @@ export default function DesignApp() {
   const userDisplayName = currentUserName || 'Авторизованный пользователь'
   const userInitials = userDisplayName.split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || '—'
   const userRole = userRoles[0] || 'Пользователь'
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('shift-report-active-page', active)
+    } catch {
+      // Локальное хранилище может быть недоступно в приватном режиме браузера.
+    }
+  }, [active])
 
   useEffect(() => {
     if (!notice) {
